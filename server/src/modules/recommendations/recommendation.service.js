@@ -1,0 +1,205 @@
+const recommendationRepository = require("./recommendation.repository");
+const surgeRepository = require("../surges/surge.repository");
+const areaRepository = require("../areas/area.repository");
+const areaService = require("../areas/area.service");
+const productRepository = require("../products/product.repository");
+const AppError = require("../../middleware/AppError");
+const { computeDeficit, findBestSource } = require("../../engine/recommender/transferRecommender");
+const demandForecastModel = require("../../engine/ml/demandForecastModel");
+const aiService = require("../../ai/aiService");
+const hooks = require("../../middleware/hooks/registry");
+
+const VALID_STATUSES = ["suggested", "accepted", "rejected", "executed"];
+const CAPACITY_APPLIED_STATUSES = ["accepted", "executed"];
+
+async function derivePerishableRisk(category) {
+  const { items } = await productRepository.findAll({ category }, { page: 1, limit: 100 });
+  if (items.length === 0) return "low";
+  const perishableCount = items.filter((p) => p.perishable).length;
+  const ratio = perishableCount / items.length;
+  if (ratio >= 0.5) return "high";
+  if (ratio > 0) return "medium";
+  return "low";
+}
+
+async function gatherCandidateAreas(targetArea) {
+  const neighborIds = targetArea.neighbors || [];
+  const neighborAreas = neighborIds.length
+    ? (await Promise.all(neighborIds.map((id) => areaRepository.findById(id)))).filter(Boolean)
+    : [];
+
+  // Neighbors must still belong to the same account — a manually-set neighbor
+  // list shouldn't be able to route stock out of someone else's store.
+  const ownedNeighborAreas = neighborAreas.filter((a) => a.ownerId === targetArea.ownerId);
+  if (ownedNeighborAreas.length > 0) return ownedNeighborAreas;
+
+  const [lng, lat] = targetArea.geo.coordinates;
+  // Candidate transfer sources are restricted to the same account — never
+  // suggest sourcing stock from another account's fulfillment centers.
+  const nearAreas = await areaRepository.findAll({ near: { lat, lng }, ownerId: targetArea.ownerId });
+  return nearAreas.filter((a) => a._id.toString() !== targetArea._id.toString()).slice(0, 5);
+}
+
+async function tryGenerateRationale({ targetArea, sourceArea, category, match, deficit, mlPrediction }) {
+  const context = {
+    area: targetArea.name,
+    category,
+    transferQty: match?.transferQty ?? 0,
+    reorderBufferPct: targetArea.capacity.reorderBufferPct,
+    ...(match
+      ? {
+          source: {
+            area: sourceArea?.name,
+            surplusUnits: match.reason.sourceSurplusUnits,
+            distanceKm: match.reason.distanceKm,
+          },
+        }
+      : {}),
+    targetDeficitUnits: Math.floor(deficit),
+    ...(mlPrediction?.trained
+      ? {
+          mlForecast: {
+            predictedDemandNextWindow: mlPrediction.predictedDemand,
+            confidence: mlPrediction.confidence,
+            topDrivers: mlPrediction.topFeatures.map((f) => f.name),
+          },
+        }
+      : {}),
+  };
+
+  const { rationale, confidence, provider } = await aiService.generateRationale(context);
+  return { aiRationale: rationale, aiProvider: provider, confidence };
+}
+
+async function getMlPrediction({ targetArea, category }) {
+  const surgeService = require("../surges/surge.service");
+  const orders = await surgeService.fetchRelevantOrders(targetArea._id.toString(), 60);
+  return demandForecastModel.predictForAreaCategory({ area: targetArea, category, orders });
+}
+
+async function generateRecommendation({ alertId, withAiRationale = true, ownerId }) {
+  const alerts = await surgeRepository.findAll({});
+  const matchedAlert = alerts.find((a) => a._id.toString() === alertId);
+
+  if (!matchedAlert) {
+    throw new AppError("NOT_FOUND", "Surge alert not found", 404);
+  }
+
+  const existing = await recommendationRepository.findByAlertId(alertId);
+  if (existing) return existing;
+
+  // ownerId is only passed by the HTTP-facing controller (POST /generate) — the
+  // internal "surge.detected" hook below already only ever sees alerts for
+  // areas that were resolved through an ownerId-scoped query upstream.
+  const targetArea = ownerId
+    ? await areaService.getAreaById(matchedAlert.areaId, ownerId)
+    : await areaRepository.findById(matchedAlert.areaId);
+  if (!targetArea) {
+    throw new AppError("NOT_FOUND", "Target area not found", 404);
+  }
+
+  const category = matchedAlert.category;
+  const snapshotDeficit = computeDeficit(targetArea, category);
+  const mlPrediction = await getMlPrediction({ targetArea, category });
+
+  // Forward-looking: cover whichever is larger — the current buffer gap, or what the
+  // model expects demand to be over the next window.
+  const deficit = Math.max(snapshotDeficit, mlPrediction.predictedDemand ?? 0);
+
+  const candidateAreas = await gatherCandidateAreas(targetArea);
+  const perishableRisk = await derivePerishableRisk(category);
+
+  const match = findBestSource({ targetArea, candidateAreas, category, deficit, perishableRisk });
+  const sourceArea = match ? candidateAreas.find((a) => a._id.toString() === match.sourceAreaId.toString()) : null;
+
+  let aiFields = { aiRationale: null, aiProvider: null, confidence: null };
+  if (withAiRationale) {
+    aiFields = await tryGenerateRationale({ targetArea, sourceArea, category, match, deficit, mlPrediction });
+  }
+
+  const recommendation = await recommendationRepository.create({
+    alertId: matchedAlert._id.toString(),
+    targetAreaId: targetArea._id,
+    sourceAreaId: match?.sourceAreaId ?? null,
+    sku: matchedAlert.sku ?? matchedAlert.category,
+    transferQty: match?.transferQty ?? 0,
+    reason: match?.reason ?? { targetDeficitUnits: Math.floor(deficit), perishableRisk },
+    mlPrediction,
+    ...aiFields,
+    status: "suggested",
+  });
+
+  return recommendation;
+}
+
+function readCategoryStock(area, category) {
+  const stock = area.categoryStock?.get ? area.categoryStock.get(category) : area.categoryStock?.[category];
+  return stock ?? null;
+}
+
+// Accepting a transfer moves real inventory: overall capacity AND the specific
+// category's stock. Without the categoryStock shift, the deficit that triggered
+// the surge alert (computed from categoryStock in transferRecommender.js) would
+// never read as resolved no matter how many transfers were accepted.
+async function applyCapacityShift({ targetAreaId, sourceAreaId, sku, transferQty }) {
+  if (!transferQty) return;
+
+  const shiftArea = async (areaId, delta) => {
+    const area = await areaRepository.findById(areaId);
+    if (!area) return;
+
+    const updates = {
+      "capacity.currentUnits": Math.min(
+        area.capacity.maxUnits,
+        Math.max(0, area.capacity.currentUnits + delta)
+      ),
+    };
+
+    // sku holds the category name for category-level recommendations — only
+    // shift categoryStock when the area actually tracks that category.
+    const categoryStock = readCategoryStock(area, sku);
+    if (categoryStock) {
+      updates[`categoryStock.${sku}.currentUnits`] = Math.min(
+        categoryStock.maxUnits,
+        Math.max(0, categoryStock.currentUnits + delta)
+      );
+    }
+
+    await areaRepository.updateById(areaId, { $set: updates });
+  };
+
+  await shiftArea(targetAreaId, transferQty);
+  if (sourceAreaId) await shiftArea(sourceAreaId, -transferQty);
+}
+
+async function updateRecommendationStatus(id, status, ownerId) {
+  if (!VALID_STATUSES.includes(status)) {
+    throw new AppError("VALIDATION_ERROR", `status must be one of: ${VALID_STATUSES.join(", ")}`, 400);
+  }
+
+  const recommendation = await recommendationRepository.findById(id);
+  if (!recommendation) {
+    throw new AppError("NOT_FOUND", "Recommendation not found", 404);
+  }
+
+  // Confirms the recommendation's target area is actually theirs before
+  // letting them accept/reject it (accepting also moves real inventory).
+  await areaService.getAreaById(recommendation.targetAreaId, ownerId);
+
+  const alreadyApplied = CAPACITY_APPLIED_STATUSES.includes(recommendation.status);
+  const willApply = CAPACITY_APPLIED_STATUSES.includes(status);
+
+  if (willApply && !alreadyApplied) {
+    await applyCapacityShift(recommendation);
+  }
+
+  return recommendationRepository.updateStatus(id, status);
+}
+
+// Auto-generate a recommendation (with ML prediction + AI/offline rationale) the moment
+// a surge alert is detected, so the frontend only has to poll/read — never orchestrate.
+hooks.register("post", "surge.detected", async (ctx) => {
+  await generateRecommendation({ alertId: ctx.alert._id.toString() });
+});
+
+module.exports = { generateRecommendation, updateRecommendationStatus };
