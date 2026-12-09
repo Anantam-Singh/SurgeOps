@@ -1,12 +1,49 @@
 require("dotenv").config();
 
-module.exports = {
-  PORT: process.env.PORT || 5000,
+// Centralized, typed access to every environment variable the server reads.
+// Loaded first (see server.js) so any module that reads process.env at
+// require-time (auth/passport, ai/aiService) sees a populated environment.
+
+function num(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+const env = {
+  NODE_ENV: process.env.NODE_ENV || "development",
+  PORT: num(process.env.PORT, 5000),
   MONGO_URI: process.env.MONGO_URI,
-  DEFAULT_SURGE_PCT: process.env.DEFAULT_SURGE_PCT || 50,
+  JWT_SECRET: process.env.JWT_SECRET,
+  DEFAULT_SURGE_PCT: num(process.env.DEFAULT_SURGE_PCT, 50),
   AI_PROVIDER: process.env.AI_PROVIDER,
   AI_MODEL: process.env.AI_MODEL,
+  GEMINI_KEY: process.env.GEMINI_KEY,
   OPENAI_KEY: process.env.OPENAI_KEY,
   OPENWEATHER_API_KEY: process.env.OPENWEATHER_API_KEY,
   RECALIBRATION_CRON: process.env.RECALIBRATION_CRON,
+  CLIENT_URL: process.env.CLIENT_URL,
+  SERVER_BASE_URL: process.env.SERVER_BASE_URL,
 };
+
+/**
+ * Validate configuration at startup and fail fast with an actionable message
+ * rather than crashing cryptically on the first DB query or login. Called from
+ * server.js — the seed/backfill scripts, which only need MONGO_URI, get the
+ * same MONGO_URI check for free without requiring a JWT secret.
+ */
+function validateEnv({ requireAuthSecret = true } = {}) {
+  const missing = [];
+  if (!env.MONGO_URI) missing.push("MONGO_URI (MongoDB connection string)");
+  if (requireAuthSecret && !env.JWT_SECRET) {
+    missing.push('JWT_SECRET (run: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))")');
+  }
+
+  if (missing.length > 0) {
+    console.error("Missing required environment variables:");
+    for (const item of missing) console.error(`  - ${item}`);
+    console.error("Set them in server/.env (see server/.env.example) and restart.");
+    process.exit(1);
+  }
+}
+
+module.exports = { ...env, validateEnv };

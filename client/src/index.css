@@ -1,0 +1,210 @@
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@theme {
+  /* Geist Sans + Geist Mono (Vercel, SIL OFL, on Google Fonts) — drawn
+     specifically for developer tools and product dashboards. It replaces Inter
+     as the safe default: same neutral skeleton, slightly more rounded terminals
+     and a bit more character, without costing legibility at 12-13px. One family
+     only; hierarchy comes from size, weight and colour, not a second face. */
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- Single accent ----
+     Everything interactive is this colour; nothing decorative is. */
+  --color-accent: #0a21c0;
+  --color-accent-hover: #0b1ea8;
+  --color-accent-soft: #eef0fd;
+
+  /* Kept only for data visualisation (chart series), never for chrome. */
+  --color-brand-blue: #0a21c0;
+  --color-brand-cyan: #00b5e2;
+  --color-brand-coral: #ff7a59;
+  --color-brand-coral-ink: #b8431f;
+
+  /* ---- Neutral surfaces ---- */
+  --color-canvas: #fafafa;
+  --color-surface: #ffffff;
+  --color-hairline: #e8e8ed;
+}
+
+/* Crisper type rendering on the light canvas. */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.12);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.22);
+  background-clip: content-box;
+}
+
+/* Operators keep this open all day — honour the OS setting. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/**
+ * Shared UI primitives (see DESIGN.md).
+ * Defined once so card chrome, labels, buttons and badges stay consistent
+ * across views instead of being re-improvised per file.
+ */
+@layer components {
+  /* ---- Surfaces ----
+     One hairline border, one very soft shadow. Depth comes from layering, not
+     from heavy elevation. */
+  .card {
+    @apply bg-white border border-hairline rounded-xl;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  }
+  .card-p {
+    @apply p-5 md:p-6;
+  }
+  .card-hd {
+    @apply flex items-center justify-between gap-3 mb-5;
+  }
+  /* Quiet inset surface for nested detail (rationale blocks, option groups). */
+  .surface-muted {
+    @apply bg-slate-50/80 border border-hairline rounded-lg;
+  }
+
+  /* ---- Typography ---- */
+  .label {
+    @apply text-[12px] font-medium text-slate-600;
+  }
+  .label-faint {
+    @apply text-[12px] font-normal text-slate-500;
+  }
+  .page-title {
+    @apply text-[22px] md:text-[26px] font-semibold text-slate-900;
+    letter-spacing: -0.02em;
+  }
+  .page-sub {
+    @apply text-[14px] text-slate-500 mt-1.5;
+  }
+  .section-title {
+    @apply text-[15px] font-semibold text-slate-900;
+    letter-spacing: -0.01em;
+  }
+  .stat {
+    @apply text-[30px] leading-none font-semibold text-slate-900;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+  }
+  .num {
+    @apply font-mono;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- Controls ----
+     44px comfortable target by default; .btn-sm stays >= 32px for dense rows. */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg text-[13px] font-medium
+           transition-all duration-150 cursor-pointer select-none
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 focus-visible:ring-offset-2
+           disabled:opacity-45 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply bg-accent text-white px-4 py-2.5 hover:bg-accent-hover active:translate-y-px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+  }
+  .btn-ghost {
+    @apply border border-hairline bg-white text-slate-700 px-4 py-2.5
+           hover:bg-slate-50 hover:border-slate-300 active:translate-y-px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-[12px];
+  }
+  .icon-btn {
+    @apply inline-flex items-center justify-center p-2 rounded-lg text-slate-500 border border-hairline bg-white
+           transition-all duration-150 cursor-pointer
+           hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 focus-visible:ring-offset-2;
+  }
+  .input {
+    @apply w-full bg-white border border-hairline rounded-lg px-3 py-2.5 text-[14px] text-slate-900
+           placeholder:text-slate-500 transition-all duration-150
+           hover:border-slate-300
+           focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20;
+  }
+  .select-pill {
+    @apply bg-white border border-hairline rounded-lg pl-3 pr-8 py-1.5 text-[13px] font-medium text-slate-600
+           cursor-pointer transition-all duration-150 hover:border-slate-300
+           focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20;
+  }
+
+  /* ---- Badges ---- */
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] font-medium whitespace-nowrap;
+  }
+  .badge-neutral {
+    @apply bg-slate-100 text-slate-600;
+  }
+  .badge-info {
+    @apply bg-accent-soft text-accent;
+  }
+  .badge-accent {
+    @apply bg-amber-50 text-amber-700;
+  }
+  .badge-ok {
+    @apply bg-emerald-50 text-emerald-700;
+  }
+  .badge-warn {
+    @apply bg-amber-50 text-amber-700;
+  }
+  .badge-crit {
+    @apply bg-rose-50 text-rose-700;
+  }
+
+  /* ---- Navigation ----
+     36px rows, 12px horizontal padding, 8px radius — the density common to
+     Linear/Vercel-class rails. The active row is a soft accent fill plus a 3px
+     left indicator: unmistakable without a heavy block of colour. */
+  .rail-item {
+    @apply relative w-full flex items-center justify-between gap-2 h-9 pl-3 pr-3 rounded-lg text-[13px] font-medium
+           transition-colors duration-150 cursor-pointer text-slate-600
+           hover:bg-slate-100 hover:text-slate-900
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35;
+  }
+  .rail-item-active {
+    @apply bg-accent-soft text-accent font-semibold hover:bg-accent-soft hover:text-accent;
+  }
+  .rail-item-active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 16px;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background: var(--color-accent);
+  }
+  .rail-section {
+    @apply text-[12px] font-medium uppercase text-slate-500 px-3 mb-1.5 mt-6 block;
+    letter-spacing: 0.06em;
+  }
+}

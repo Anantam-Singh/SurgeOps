@@ -1,13 +1,17 @@
 const express = require("express");
 const cors = require("cors");
+const { CLIENT_URL } = require("./config/env");
 const passport = require("./modules/auth/passport");
 const errorHandler = require("./middleware/errorHandler");
 const requestLogger = require("./middleware/requestLogger");
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+// Lock CORS to the configured frontend origin in production; fall back to
+// reflecting any origin when CLIENT_URL isn't set (local dev convenience).
+app.use(cors(CLIENT_URL ? { origin: CLIENT_URL } : {}));
+// Bound the request body so a malformed/oversized payload can't exhaust memory.
+app.use(express.json({ limit: "1mb" }));
 app.use(requestLogger);
 app.use(passport.initialize());
 

@@ -44,9 +44,20 @@ async function updateArea(req, res, next) {
   }
 }
 
+async function adjustStock(req, res, next) {
+  try {
+    const { category, deltaUnits } = req.body;
+    const area = await areaService.adjustStock(req.params.id, { category, deltaUnits }, req.userId);
+    res.status(200).json({ success: true, data: area, error: null });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createArea,
   getArea,
   listAreas,
   updateArea,
+  adjustStock,
 };
