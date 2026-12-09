@@ -37,16 +37,33 @@ export function DataTable({
     }
   };
 
+  // Windowed pagination: rendering one button per page produced a 60+ button
+  // strip on the orders table. Show first/last, a window around the current
+  // page, and ellipses for the rest.
+  const pageWindow = (() => {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const pages = new Set([1, totalPages, currentPage, currentPage - 1, currentPage + 1]);
+    const sorted = [...pages].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+    const out = [];
+    let prev = 0;
+    for (const p of sorted) {
+      if (p - prev > 1) out.push("gap");
+      out.push(p);
+      prev = p;
+    }
+    return out;
+  })();
+
   return (
-    <div className="bg-white border border-slate-200 rounded-[2rem] overflow-hidden shadow-sm">
+    <div className="card overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-slate-50/75 border-b border-slate-200">
+            <tr className="bg-white border-b border-hairline">
               {columns.map((col, index) => (
                 <th
                   key={index}
-                  className={`p-4 text-[10px] font-bold text-slate-400 tracking-widest uppercase font-sans cursor-pointer select-none ${
+                  className={`label sticky top-0 z-10 bg-white h-11 px-4 font-medium select-none ${col.sortKey ? "cursor-pointer" : ""} ${
                     col.className || ""
                   }`}
                   onClick={() => col.sortKey && handleSort(col.sortKey)}
@@ -54,7 +71,7 @@ export function DataTable({
                   <div className="flex items-center gap-1">
                     <span>{col.header}</span>
                     {col.sortKey && sortKey === col.sortKey && (
-                      <span className="text-brand-blue">
+                      <span className="text-accent">
                         {sortDirection === "asc" ? (
                           <ChevronUp className="w-3.5 h-3.5" />
                         ) : (
@@ -75,7 +92,7 @@ export function DataTable({
                   className="hover:bg-slate-50/50 transition-colors duration-150 text-slate-700"
                 >
                   {columns.map((col, colIndex) => (
-                    <td key={colIndex} className={`p-4 font-sans ${col.className || ""}`}>
+                    <td key={colIndex} className={`px-4 py-3 align-middle ${col.className || ""}`}>
                       {col.accessor(item)}
                     </td>
                   ))}
@@ -83,7 +100,7 @@ export function DataTable({
               ))
             ) : (
               <tr>
-                <td colSpan={columns.length} className="p-8 text-center text-slate-400 font-medium">
+                <td colSpan={columns.length} className="p-8 text-center text-slate-500 font-medium">
                   No records found matching criteria.
                 </td>
               </tr>
@@ -94,35 +111,47 @@ export function DataTable({
 
       {/* Pagination controls */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4 bg-white">
-          <span className="text-xs font-semibold text-slate-400 font-mono">
-            Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, data.length)} of {data.length} records
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 px-5 py-3">
+          <span className="text-[12px] text-slate-500">
+            <span className="num">
+              {startIndex + 1}–{Math.min(startIndex + itemsPerPage, data.length)}
+            </span>{" "}
+            of <span className="num">{data.length}</span>
           </span>
           <div className="flex items-center gap-1">
             <button
               onClick={() => goToPage(currentPage - 1)}
               disabled={currentPage === 1}
-              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-transparent transition-all"
+              className="icon-btn p-1.5 disabled:opacity-40"
+              aria-label="Previous page"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-              <button
-                key={page}
-                onClick={() => goToPage(page)}
-                className={`w-7 h-7 flex items-center justify-center text-xs font-bold font-mono rounded-lg transition-all ${
-                  currentPage === page
-                    ? "bg-brand-blue text-white shadow-sm"
-                    : "border border-slate-200 text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {page}
-              </button>
-            ))}
+            {pageWindow.map((page, i) =>
+              page === "gap" ? (
+                <span key={`gap-${i}`} className="px-1 text-slate-300 select-none">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={page}
+                  onClick={() => goToPage(page)}
+                  aria-current={currentPage === page ? "page" : undefined}
+                  className={`num w-7 h-7 flex items-center justify-center text-[12px] font-medium rounded-md transition-colors cursor-pointer ${
+                    currentPage === page
+                      ? "bg-accent text-white"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {page}
+                </button>
+              )
+            )}
             <button
               onClick={() => goToPage(currentPage + 1)}
               disabled={currentPage === totalPages}
-              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-transparent transition-all"
+              className="icon-btn p-1.5 disabled:opacity-40"
+              aria-label="Next page"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

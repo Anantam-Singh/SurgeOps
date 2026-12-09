@@ -4,6 +4,10 @@ async function create(data) {
   return SurgeAlert.create(data);
 }
 
+async function findById(id) {
+  return SurgeAlert.findById(id);
+}
+
 async function findOpenAlert(areaId, category, sku) {
   return SurgeAlert.findOne({
     areaId,
@@ -30,4 +34,4 @@ async function resolveOpenAlert(areaId, category, sku) {
   );
 }
 
-module.exports = { create, findOpenAlert, findAll, resolveOpenAlert };
+module.exports = { create, findById, findOpenAlert, findAll, resolveOpenAlert };

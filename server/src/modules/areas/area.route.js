@@ -16,5 +16,6 @@ router.get("/", areaController.listAreas);       // GET /api/areas?city=&near=la
 router.get("/:id", areaController.getArea);       // GET /api/areas/:id
 router.post("/", areaController.createArea);      // POST /api/areas
 router.patch("/:id", areaController.updateArea);  // PATCH /api/areas/:id
+router.patch("/:id/stock", areaController.adjustStock); // PATCH /api/areas/:id/stock { category, deltaUnits }
 
 module.exports = router;

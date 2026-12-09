@@ -1,8 +1,8 @@
 /**
  * auth.route.js
- * HTTP surface for /api/auth. No passwords anywhere — Google/GitHub OAuth
- * (see modules/auth/passport.js) or passwordless email identity, both end in
- * the same JWT shape via modules/auth/jwt.js.
+ * HTTP surface for /api/auth. Two ways in — Google/GitHub OAuth (see
+ * modules/auth/passport.js) or email + password (scrypt-hashed, see
+ * modules/auth/password.js) — both ending in the same JWT via jwt.js.
  */
 
 const express = require("express");
@@ -26,7 +26,8 @@ router.get(
   authController.oauthCallback
 );
 
-router.post("/email", authController.emailLogin); // POST /api/auth/email — { email }
+router.post("/register", authController.register); // POST /api/auth/register — { email, password }
+router.post("/login", authController.login); // POST /api/auth/login — { email, password }
 router.get("/me", authController.me); // GET /api/auth/me — Authorization: Bearer <jwt>
 
 module.exports = router;

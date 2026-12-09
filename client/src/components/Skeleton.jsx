@@ -5,10 +5,10 @@ export const SkeletonLine = ({ className = "" }) => (
 );
 
 export const KpiCardSkeleton = () => (
-  <div className="bg-white border border-slate-200/60 rounded-3xl p-6 shadow-xs relative overflow-hidden">
+  <div className="card card-p">
     <div className="flex items-center justify-between mb-3">
       <SkeletonLine className="w-24 h-3.5" />
-      <div className="w-10 h-10 bg-slate-200 animate-pulse rounded-2xl" />
+      <div className="w-5 h-5 bg-slate-200 animate-pulse rounded-md" />
     </div>
     <div className="flex items-baseline justify-between gap-2 mt-4">
       <SkeletonLine className="w-16 h-8" />
@@ -30,7 +30,7 @@ export const AlertsSkeleton = () => (
     {[1, 2, 3].map((i) => (
       <div key={i} className="flex items-center justify-between p-4 bg-slate-50/40 rounded-2xl border border-slate-100">
         <div className="flex items-center gap-3.5 w-2/3">
-          <div className="w-2 h-2 rounded-full bg-slate-200 animate-pulse shrink-0" />
+          <div className="w-2 h-2 rounded-md bg-slate-200 animate-pulse shrink-0" />
           <div className="space-y-2 w-full">
             <SkeletonLine className="w-1/2 h-4" />
             <SkeletonLine className="w-3/4 h-3" />
@@ -47,7 +47,7 @@ export const TopAreasSkeleton = () => (
     {[1, 2, 3].map((i) => (
       <div key={i} className="flex items-center justify-between p-2.5">
         <div className="flex items-center gap-3 w-2/3">
-          <div className="w-7 h-7 rounded-xl bg-slate-200 animate-pulse shrink-0" />
+          <div className="w-6 h-6 rounded-md bg-slate-200 animate-pulse shrink-0" />
           <div className="space-y-1.5 w-full">
             <SkeletonLine className="w-1/3 h-3.5" />
             <SkeletonLine className="w-1/2 h-2.5" />
@@ -63,7 +63,7 @@ export const TopAreasSkeleton = () => (
 );
 
 export const ChartSkeleton = () => (
-  <div className="bg-white border border-slate-200 rounded-[2rem] p-6 md:p-8 shadow-xs">
+  <div className="card card-p">
     <div className="flex items-center justify-between mb-6">
       <div className="space-y-2 w-1/3">
         <SkeletonLine className="w-2/3 h-4" />
@@ -91,7 +91,7 @@ export const ChartSkeleton = () => (
 );
 
 export const RecommendationCardSkeleton = () => (
-  <div className="bg-white border border-slate-200/60 rounded-3xl p-6 shadow-xs overflow-hidden">
+  <div className="card card-p">
     <div className="flex justify-between items-center mb-5">
       <SkeletonLine className="w-24 h-5" />
       <SkeletonLine className="w-16 h-4" />
@@ -103,7 +103,7 @@ export const RecommendationCardSkeleton = () => (
         <SkeletonLine className="w-full h-4" />
       </div>
       <div className="w-1/3 flex justify-center">
-        <div className="w-8 h-8 rounded-full bg-slate-200 animate-pulse" />
+        <div className="w-8 h-8 rounded-md bg-slate-200 animate-pulse" />
       </div>
       <div className="space-y-2 w-1/3 flex flex-col items-end">
         <SkeletonLine className="w-2/3 h-3.5" />
@@ -117,8 +117,8 @@ export const RecommendationCardSkeleton = () => (
     </div>
 
     <div className="mt-4 pt-4 border-t border-slate-100 flex gap-3">
-      <div className="flex-1 h-9 bg-slate-200 animate-pulse rounded-full" />
-      <div className="flex-1 h-9 bg-slate-200 animate-pulse rounded-full" />
+      <div className="flex-1 h-9 bg-slate-200 animate-pulse rounded-lg" />
+      <div className="flex-1 h-9 bg-slate-200 animate-pulse rounded-lg" />
     </div>
   </div>
 );

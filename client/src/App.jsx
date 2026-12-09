@@ -26,6 +26,32 @@ import {
   Building2
 } from "lucide-react";
 
+/**
+ * One sidebar navigation entry. Extracted so the six items share a single
+ * styling definition instead of repeating the same class string per button.
+ */
+function NavItem({ icon: Icon, label, tab, activeTab, setActiveTab, count, tone = "neutral" }) {
+  const isActive = activeTab === tab;
+  // Counts stay quiet unless they carry urgency — only open alerts get colour.
+  const countTone = tone === "alert" ? "text-rose-600" : "text-slate-500";
+
+  return (
+    <button
+      onClick={() => setActiveTab(tab)}
+      aria-current={isActive ? "page" : undefined}
+      className={`rail-item ${isActive ? "rail-item-active" : ""}`}
+    >
+      <span className="flex items-center gap-2.5 min-w-0">
+        <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-accent" : "text-slate-500"}`} strokeWidth={1.75} />
+        <span className="truncate">{label}</span>
+      </span>
+      {count > 0 && (
+        <span className={`num text-[11px] shrink-0 ${countTone}`}>{count}</span>
+      )}
+    </button>
+  );
+}
+
 function AppContent() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [utcTime, setUtcTime] = useState("");
@@ -63,170 +89,54 @@ function AppContent() {
   const activeAlertsCount = surgeAlerts.length;
 
   return (
-    <div className="min-h-screen bg-[#fafbfc] text-slate-800 flex font-sans selection:bg-brand-blue/10 selection:text-brand-blue">
-      {/* 1. Premium Sidebar Navigation (Left Nav) - Collapsible width */}
-      <aside className={`${isSidebarOpen ? "w-64 flex" : "w-0 hidden"} bg-slate-50 text-slate-700 flex-col border-r border-slate-200 shrink-0 relative overflow-hidden transition-all duration-300`}>
-        {/* Sidebar Brand Header */}
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="p-1.5 bg-brand-blue/10 rounded-xl text-brand-blue flex items-center justify-center">
-              <img src="/logo.png" alt="SurgeOps" className="w-8 h-8 object-contain" />
-            </div>
-            <div>
-              <h1 className="text-xs font-black text-slate-900 tracking-widest uppercase leading-none font-display">
-                SurgeOps
-              </h1>
-              <span className="text-[9px] font-mono text-slate-400 font-bold tracking-wider mt-1 block">
-                PREDICTIVE ENGINE
-              </span>
-            </div>
+    <div className="min-h-screen bg-canvas text-slate-800 flex font-sans selection:bg-accent/10 selection:text-accent">
+      {/* Navigation rail. Hidden below md: on small screens the header's
+          select-based nav takes over, since a fixed rail crushed the main
+          column and forced horizontal page scroll. */}
+      <aside
+        className={`${
+          isSidebarOpen ? "hidden md:flex w-64" : "hidden w-0"
+        } bg-white border-r border-hairline flex-col shrink-0 overflow-hidden transition-all duration-300`}
+      >
+        {/* Rail brand header */}
+        <div className="h-16 px-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img src="/logo.png" alt="" className="w-7 h-7 object-contain shrink-0" />
+            <h1 className="text-[15px] font-semibold text-slate-900 tracking-tight truncate">
+              SurgeOps
+            </h1>
           </div>
-          {/* Collapse toggle button */}
-          <button 
+          <button
             onClick={() => setIsSidebarOpen(false)}
-            className="p-1.5 hover:bg-slate-150 rounded-lg text-slate-400 hover:text-slate-600 transition-all cursor-pointer hidden md:block"
-            title="Collapse Sidebar"
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer hidden md:block shrink-0"
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Sidebar Navigation Options */}
-        <nav className="flex-1 p-4 space-y-1 relative z-10 overflow-y-auto">
-          <span className="text-[10px] font-bold text-slate-400 font-mono tracking-wider uppercase block px-3 mb-2">
-            Operations Center
-          </span>
+        {/* Rail navigation */}
+        <nav className="flex-1 px-3 pb-3 space-y-0.5 overflow-y-auto">
+          <span className="rail-section !mt-1">Operations</span>
 
-          {/* Dashboard Tab */}
-          <button
-            onClick={() => setActiveTab("dashboard")}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer group ${
-              activeTab === "dashboard"
-                ? "bg-brand-blue text-white shadow-sm border border-brand-blue"
-                : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent"
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <LayoutDashboard className={`w-4 h-4 transition-transform duration-300 group-hover:scale-110 ${activeTab === "dashboard" ? "text-white" : "text-slate-400 group-hover:text-slate-600"}`} />
-              <span>Operations Panel</span>
-            </div>
-          </button>
+          <NavItem icon={LayoutDashboard} label="Operations Panel" tab="dashboard" activeTab={activeTab} setActiveTab={setActiveTab} />
+          <NavItem icon={Building2} label="Fulfillment Network" tab="outlets" activeTab={activeTab} setActiveTab={setActiveTab} count={areas.length} />
+          <NavItem icon={Receipt} label="Orders Ingestion" tab="orders" activeTab={activeTab} setActiveTab={setActiveTab} count={orders.length} />
+          <NavItem icon={BarChart3} label="Demand Analytics" tab="analytics" activeTab={activeTab} setActiveTab={setActiveTab} />
 
-          {/* Outlets Tab */}
-          <button
-            onClick={() => setActiveTab("outlets")}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer group ${
-              activeTab === "outlets"
-                ? "bg-brand-blue text-white shadow-sm border border-brand-blue"
-                : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent"
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <Building2 className={`w-4 h-4 transition-transform duration-300 group-hover:scale-110 ${activeTab === "outlets" ? "text-white" : "text-slate-400 group-hover:text-slate-600"}`} />
-              <span>Fulfillment Network</span>
-            </div>
-            <span className={`font-mono text-[9px] px-1.5 py-0.5 rounded-md font-bold transition-colors ${
-              activeTab === "outlets" ? "bg-white/20 text-white" : "bg-slate-200/70 text-slate-600"
-            }`}>
-              {areas.length}
-            </span>
-          </button>
+          <span className="rail-section">Engine intelligence</span>
 
-          {/* Orders Tab */}
-          <button
-            onClick={() => setActiveTab("orders")}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer group ${
-              activeTab === "orders"
-                ? "bg-brand-blue text-white shadow-sm border border-brand-blue"
-                : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent"
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <Receipt className={`w-4 h-4 transition-transform duration-300 group-hover:scale-110 ${activeTab === "orders" ? "text-white" : "text-slate-400 group-hover:text-slate-600"}`} />
-              <span>Orders Ingestion</span>
-            </div>
-            <span className={`font-mono text-[9px] px-1.5 py-0.5 rounded-md font-bold transition-colors ${
-              activeTab === "orders" ? "bg-white/20 text-white" : "bg-slate-200/70 text-slate-600"
-            }`}>
-              {orders.length}
-            </span>
-          </button>
-
-          {/* Analytics Tab */}
-          <button
-            onClick={() => setActiveTab("analytics")}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer group ${
-              activeTab === "analytics"
-                ? "bg-brand-blue text-white shadow-sm border border-brand-blue"
-                : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent"
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <BarChart3 className={`w-4 h-4 transition-transform duration-300 group-hover:scale-110 ${activeTab === "analytics" ? "text-white" : "text-slate-400 group-hover:text-slate-600"}`} />
-              <span>Demand Analytics</span>
-            </div>
-          </button>
-
-          <span className="text-[10px] font-bold text-slate-400 font-mono tracking-wider uppercase block px-3 pt-5 mb-2">
-            Engine Intelligence
-          </span>
-
-          {/* Surge Grid Tab */}
-          <button
-            onClick={() => setActiveTab("surges")}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer group ${
-              activeTab === "surges"
-                ? "bg-brand-blue text-white shadow-sm border border-brand-blue"
-                : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent"
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <Flame className={`w-4 h-4 transition-transform duration-300 group-hover:scale-110 ${activeTab === "surges" ? "text-white" : "text-slate-400 group-hover:text-slate-600"}`} />
-              <span>Live Surge Grid</span>
-            </div>
-            {activeAlertsCount > 0 && (
-              <span className={`font-mono text-[9px] px-1.5 py-0.5 rounded-md font-bold border transition-colors ${
-                activeTab === "surges" ? "bg-white/20 border-white/30 text-white" : "bg-rose-50 text-rose-600 border-rose-100"
-              }`}>
-                {activeAlertsCount}
-              </span>
-            )}
-          </button>
-
-          {/* Recommendations Tab */}
-          <button
-            onClick={() => setActiveTab("recommendations")}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer group ${
-              activeTab === "recommendations"
-                ? "bg-brand-blue text-white shadow-sm border border-brand-blue"
-                : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent"
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <Sparkles className={`w-4 h-4 transition-transform duration-300 group-hover:scale-110 ${activeTab === "recommendations" ? "text-white" : "text-slate-400 group-hover:text-slate-600"}`} />
-              <span>Routing Proposals</span>
-            </div>
-            {pendingRecsCount > 0 && (
-              <span className={`font-mono text-[9px] px-1.5 py-0.5 rounded-md font-bold border transition-colors ${
-                activeTab === "recommendations" ? "bg-white/20 border-white/30 text-white" : "bg-brand-blue/5 text-brand-blue border-brand-blue/10"
-              }`}>
-                {pendingRecsCount}
-              </span>
-            )}
-          </button>
+          <NavItem icon={Flame} label="Live Surge Grid" tab="surges" activeTab={activeTab} setActiveTab={setActiveTab} count={activeAlertsCount} tone="alert" />
+          <NavItem icon={Sparkles} label="Routing Proposals" tab="recommendations" activeTab={activeTab} setActiveTab={setActiveTab} count={pendingRecsCount} tone="accent" />
         </nav>
 
-        {/* Sidebar Footer Info */}
-        <div className="p-4 border-t border-slate-100 text-[10px] space-y-2.5 font-mono text-slate-400 relative z-10">
-          <div>
-            <div className="text-slate-500 font-extrabold text-[9px] uppercase tracking-wider">Host Node</div>
-            <div className="text-slate-400 truncate mt-0.5">ais-node-fulfillment-26</div>
-          </div>
-          <div className="flex items-center gap-2 text-emerald-700 font-bold bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
-            <span className="relative flex h-2 w-2">
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <span>ENGINE ACTIVE</span>
+        {/* Rail footer — engine status only (the former "Host Node" readout was
+            fabricated telemetry). */}
+        <div className="p-3 border-t border-hairline">
+          <div className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] text-slate-500">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+            <span>Engine active</span>
           </div>
         </div>
       </aside>
@@ -234,30 +144,37 @@ function AppContent() {
       {/* 2. Main Content Container */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Main Header Banner */}
-        <header className="h-16 bg-white/80 backdrop-blur-md border-b border-slate-200/50 flex items-center justify-between px-6 z-20 shadow-xs">
+        <header className="h-16 bg-white border-b border-hairline flex items-center justify-between gap-4 px-5 md:px-6 z-20 shrink-0">
           {/* Sidebar trigger + Clock + Refresh Component */}
           <div className="flex items-center gap-3">
             {/* Sidebar toggle button */}
             <button
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-brand-blue transition-colors border border-slate-200/60 cursor-pointer shadow-2xs flex items-center justify-center"
-              title={isSidebarOpen ? "Collapse Sidebar" : "Expand Sidebar"}
+              className="icon-btn hidden md:inline-flex"
+              title={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+              aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
             >
               <Menu className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-2 mr-1 ml-1">
-              <img src="/logo.png" alt="SurgeOps" className="w-5 h-5 object-contain" />
-              <span className="text-lg font-black text-slate-900 tracking-tight font-display hidden sm:inline-block">SurgeOps</span>
-            </div>
+            {/* Wordmark only when the sidebar (which already carries it) is hidden */}
+            {!isSidebarOpen && (
+              <div className="flex items-center gap-2">
+                <img src="/logo.png" alt="" className="w-5 h-5 object-contain" />
+                <span className="text-[15px] font-bold text-slate-900 tracking-tight hidden sm:inline-block">
+                  SurgeOps
+                </span>
+              </div>
+            )}
             
-            {/* Clock telemetry display - Styled with coral/orange outlines as in presentation */}
-            <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600 bg-white border border-brand-coral px-3.5 py-1.5 rounded-full shadow-2xs">
-              <Clock className="w-3.5 h-3.5 text-brand-blue animate-pulse" />
-              <span className="font-mono text-[10px] tracking-tight">{utcTime || "Loading telemetry clock..."}</span>
+            {/* Clock telemetry — neutral chrome; it isn't interactive, so it
+                carries no accent colour (see DESIGN.md: blue means actionable). */}
+            <div className="hidden lg:flex items-center gap-2 text-slate-500 px-2">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span className="num text-[11px]">{utcTime || "—"}</span>
             </div>
 
-            {/* Refresh Component with dynamic action & skeleton triggers */}
+            {/* Re-run detection sweep */}
             <button
               onClick={async () => {
                 try {
@@ -267,15 +184,11 @@ function AppContent() {
                 }
               }}
               disabled={isLoading}
-              className={`flex items-center gap-1.5 text-[11px] font-bold px-3.5 py-1.5 rounded-full border transition-all duration-300 shadow-2xs ${
-                isLoading
-                  ? "bg-brand-blue/5 border-brand-blue/30 text-brand-blue animate-pulse"
-                  : "bg-white border-brand-blue/40 hover:bg-brand-blue/5 text-brand-blue cursor-pointer"
-              }`}
-              title="Sync & Re-run Demand Detection Sweep"
+              className="btn btn-ghost btn-sm"
+              title="Sync & re-run demand detection sweep"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-brand-blue" : "text-brand-blue"}`} />
-              <span className="font-mono text-[9px] tracking-widest font-extrabold">{isLoading ? "SWEEPING..." : "SYNC CORE"}</span>
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+              <span>{isLoading ? "Sweeping…" : "Sync"}</span>
             </button>
           </div>
 
@@ -286,7 +199,7 @@ function AppContent() {
               <select
                 value={activeTab}
                 onChange={(e) => setActiveTab(e.target.value)}
-                className="bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 rounded-lg px-2 py-1 outline-none capitalize cursor-pointer focus:border-brand-blue"
+                className="select-pill max-w-[160px]" aria-label="Switch view"
               >
                 <option value="dashboard">Operations Panel</option>
                 <option value="outlets">Fulfillment Network</option>
@@ -297,45 +210,48 @@ function AppContent() {
               </select>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2.5 bg-white border border-brand-coral/60 px-3.5 py-1.5 rounded-full shadow-2xs">
-                <div className="w-6 h-6 rounded-full bg-brand-blue text-white flex items-center justify-center font-bold text-[10px] font-sans tracking-tight shadow-xs uppercase overflow-hidden">
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5 pl-1 pr-2 py-1">
+                <div className="w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center font-semibold text-[11px] uppercase overflow-hidden shrink-0">
                   {currentUser?.avatarUrl ? (
-                    <img src={currentUser.avatarUrl} alt={currentUser.name || currentUser.email} className="w-full h-full object-cover" />
+                    <img src={currentUser.avatarUrl} alt="" className="w-full h-full object-cover" />
                   ) : (
                     (currentUser?.name || currentUser?.email || "OP").substring(0, 2)
                   )}
                 </div>
-                <div className="text-left hidden sm:block">
-                  <span className="text-[8px] font-black text-brand-blue font-sans block uppercase leading-none tracking-widest">
-                    {currentUser?.provider && currentUser.provider !== "email"
-                      ? `Signed in via ${currentUser.provider}`
-                      : "Systems Director"}
-                  </span>
-                  <span className="text-[11px] font-extrabold text-slate-800 block mt-0.5 font-sans">
+                <div className="text-left hidden sm:block leading-tight">
+                  <span className="text-[13px] font-semibold text-slate-900 block truncate max-w-[160px]">
                     {currentUser?.name || currentUser?.email}
+                  </span>
+                  <span className="text-[11px] text-slate-500 block capitalize">
+                    {currentUser?.provider && currentUser.provider !== "email"
+                      ? `via ${currentUser.provider}`
+                      : "Operator"}
                   </span>
                 </div>
               </div>
               <button
                 onClick={logout}
-                className="p-1.5 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200/60 hover:border-rose-200/50 rounded-full transition-all cursor-pointer shadow-2xs flex items-center justify-center"
-                title="Log Out of System"
+                className="icon-btn hover:text-rose-600 hover:border-rose-200"
+                title="Log out"
+                aria-label="Log out"
               >
-                <LogOut className="w-4.5 h-4.5" />
+                <LogOut className="w-4 h-4" />
               </button>
             </div>
           </div>
         </header>
 
         {/* Content Panel Area */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6">
+        <main className="flex-1 overflow-y-auto px-5 md:px-8 py-6 md:py-8">
+          <div className="mx-auto w-full max-w-[1400px] space-y-8">
           {activeTab === "dashboard" && <DashboardView setActiveTab={setActiveTab} />}
           {activeTab === "outlets" && <OutletsView />}
           {activeTab === "orders" && <OrdersView />}
           {activeTab === "analytics" && <AnalyticsView />}
           {activeTab === "surges" && <SurgeDetectionView />}
           {activeTab === "recommendations" && <RecommendationsView />}
+          </div>
         </main>
       </div>
     </div>

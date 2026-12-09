@@ -1,5 +1,6 @@
 const { signToken, verifyToken } = require("./jwt");
 const userRepository = require("../users/user.repository");
+const { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH } = require("./password");
 const AppError = require("../../middleware/AppError");
 
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
@@ -11,27 +12,84 @@ function oauthCallback(req, res) {
   res.redirect(`${CLIENT_URL}/?token=${token}`);
 }
 
-// Passwordless — not cryptographically verified, but every distinct email gets
-// its own distinct, isolated identity (and therefore its own scoped data),
-// which is what actually matters: no two different sign-ins ever share an account.
-async function emailLogin(req, res, next) {
+function authPayload(user, token) {
+  return {
+    token,
+    user: {
+      id: user._id,
+      email: user.email,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+      provider: user.provider,
+    },
+  };
+}
+
+function validateCredentials({ email, password }) {
+  if (!email || !EMAIL_RE.test(email)) {
+    throw new AppError("VALIDATION_ERROR", "A valid email is required", 400);
+  }
+  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
+      400
+    );
+  }
+}
+
+/**
+ * Create an account, or set the password on an account that doesn't have one
+ * yet (an OAuth-created account, or one from before passwords existed — see
+ * user.repository.js: accounts are unified by email). Re-registering an email
+ * that already has a password is refused; sign in instead.
+ */
+async function register(req, res, next) {
   try {
-    const { email } = req.body;
-    if (!email || !EMAIL_RE.test(email)) {
-      throw new AppError("VALIDATION_ERROR", "A valid email is required", 400);
+    const { email, password } = req.body;
+    validateCredentials({ email, password });
+
+    const existing = await userRepository.findByEmailWithPassword(email);
+    if (existing?.passwordHash) {
+      throw new AppError("CONFLICT", "That email is already registered — sign in instead.", 409);
     }
 
-    const user = await userRepository.upsertByEmail(email);
-    const token = signToken(user);
+    const passwordHash = await hashPassword(password);
+    const user = existing
+      ? await userRepository.setPasswordHash(existing._id, passwordHash)
+      : await userRepository.createWithPassword({ email, passwordHash });
 
-    res.status(200).json({
-      success: true,
-      data: {
-        token,
-        user: { id: user._id, email: user.email, name: user.name, avatarUrl: user.avatarUrl, provider: user.provider },
-      },
-      error: null,
-    });
+    res.status(201).json({ success: true, data: authPayload(user, signToken(user)), error: null });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function login(req, res, next) {
+  try {
+    const { email, password } = req.body;
+    validateCredentials({ email, password });
+
+    const user = await userRepository.findByEmailWithPassword(email);
+
+    // An account that exists only through OAuth has no password to check.
+    // Say so plainly rather than "wrong password", which would be a dead end.
+    if (user && !user.passwordHash) {
+      throw new AppError(
+        "NO_PASSWORD_SET",
+        "This account has no password yet. Sign in with Google/GitHub, or use Register to set one.",
+        401
+      );
+    }
+
+    // Generic message for both "no such account" and "wrong password" so the
+    // endpoint can't be used to enumerate which emails are registered.
+    const ok = user && (await verifyPassword(password, user.passwordHash));
+    if (!ok) {
+      throw new AppError("INVALID_CREDENTIALS", "Incorrect email or password.", 401);
+    }
+
+    res.status(200).json({ success: true, data: authPayload(user, signToken(user)), error: null });
   } catch (err) {
     next(err);
   }
@@ -65,4 +123,4 @@ async function me(req, res, next) {
   }
 }
 
-module.exports = { oauthCallback, emailLogin, me, CLIENT_URL };
+module.exports = { oauthCallback, register, login, me, CLIENT_URL };

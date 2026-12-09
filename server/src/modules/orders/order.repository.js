@@ -9,6 +9,12 @@ async function create(data) {
   return Order.create(data);
 }
 
+/** Bulk insert — one round-trip for a whole simulated burst. */
+async function createMany(docs) {
+  if (!docs.length) return [];
+  return Order.insertMany(docs);
+}
+
 async function findById(id) {
   return Order.findById(id);
 }
@@ -36,6 +42,7 @@ async function findAll(filters = {}) {
 
 module.exports = {
   create,
+  createMany,
   findById,
   findAll,
 };

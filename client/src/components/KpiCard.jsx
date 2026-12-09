@@ -73,67 +73,60 @@ export const KpiCard = ({ label, value, trend, icon, onClick, history }) => {
   return (
     <div
       onClick={onClick}
-      className={`bg-white border border-slate-200/60 rounded-3xl p-5 shadow-xs hover:shadow-lg hover:border-brand-blue/35 transition-all duration-300 relative overflow-hidden group select-none ${onClick ? "cursor-pointer" : ""}`}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick()) : undefined}
+      className={`card card-p flex flex-col select-none transition-colors ${
+        onClick
+          ? "cursor-pointer hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2"
+          : ""
+      }`}
     >
-      {/* Absolute subtle background gradient decoration */}
-      <div className="absolute top-0 right-0 w-32 h-32 bg-brand-blue/5 rounded-full blur-3xl pointer-events-none group-hover:bg-brand-blue/8 transition-colors" />
+      {/* Label row — the icon is a quiet monochrome marker, not a colour block.
+          The metric is the only thing meant to catch the eye. */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="label">{label}</span>
+        {icon && <span className="text-slate-300 shrink-0">{icon}</span>}
+      </div>
 
-      {/* Header section with category name and badge */}
-      <div className="flex items-center justify-between mb-3.5 relative z-10">
-        <span className="text-[10px] font-black text-slate-400 tracking-widest uppercase font-mono">
-          {label}
-        </span>
-        {icon && (
-          <div className="text-brand-blue bg-brand-blue/5 p-2 rounded-2xl border border-brand-blue/10 group-hover:scale-110 transition-transform duration-300">
-            {icon}
-          </div>
+      <div className="mt-3">
+        <span className="stat">{hoveredPoint ? hoveredPoint.val.toLocaleString() : value}</span>
+        {hoveredPoint && (
+          <span className="num text-[11px] text-slate-500 block mt-1.5">{hoveredPoint.time}</span>
         )}
       </div>
 
-      {/* Numerical metric presentation */}
-      <div className="flex items-baseline justify-between gap-2 relative z-10">
-        <div>
-          <span className="text-3xl font-black tracking-tight text-slate-900 font-display group-hover:text-brand-blue transition-colors duration-200">
-            {hoveredPoint ? hoveredPoint.val.toLocaleString() : value}
-          </span>
-          {hoveredPoint && (
-            <span className="text-[10px] font-bold text-brand-cyan font-mono block mt-0.5 tracking-tight uppercase animate-fade-in">
-              {hoveredPoint.time}
-            </span>
-          )}
-        </div>
-
-        {!hoveredPoint && trend && (
+      {/* Delta row */}
+      {!hoveredPoint && trend && (
+        <div className="flex items-center gap-1.5 mt-2.5">
           <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold font-mono tracking-wide ${
+            className={`inline-flex items-center gap-1 text-[13px] font-medium ${
               trend.type === "increase"
-                ? "bg-emerald-500/10 text-emerald-700 border border-emerald-500/10"
+                ? "text-emerald-600"
                 : trend.type === "decrease"
-                ? "bg-rose-500/10 text-rose-700 border border-rose-500/10"
-                : "bg-slate-500/10 text-slate-700 border border-slate-500/10"
+                ? "text-rose-600"
+                : "text-slate-500"
             }`}
           >
             {trend.type === "increase" ? (
-              <ArrowUpRight className="w-3 h-3 text-emerald-600" />
+              <ArrowUpRight className="w-3.5 h-3.5" />
             ) : trend.type === "decrease" ? (
-              <ArrowDownRight className="w-3 h-3 text-rose-600" />
+              <ArrowDownRight className="w-3.5 h-3.5" />
             ) : (
-              <Minus className="w-3 h-3 text-slate-500" />
+              <Minus className="w-3.5 h-3.5" />
             )}
             {trend.text}
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Sparkline — real history only */}
       {hasSparkline && (
-        <div className="mt-4 pt-4 border-t border-slate-100/60 relative z-10">
+        <div className="mt-auto pt-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest font-sans">
-              Recent Trend
-            </span>
+            <span className="label-faint">Recent trend</span>
             {periods.length > 1 && (
-              <div className="flex items-center gap-1 bg-slate-50 p-0.5 rounded-lg border border-slate-200/50">
+              <div className="flex items-center gap-0.5 bg-slate-100/70 p-0.5 rounded-md">
                 {periods.map((p) => (
                   <button
                     key={p}
@@ -142,10 +135,8 @@ export const KpiCard = ({ label, value, trend, icon, onClick, history }) => {
                       setPeriod(p);
                       setHoveredPoint(null);
                     }}
-                    className={`text-[8px] font-extrabold px-1.5 py-0.5 rounded-md transition-all cursor-pointer ${
-                      period === p
-                        ? "bg-brand-blue text-white shadow-2xs"
-                        : "text-slate-400 hover:text-slate-700"
+                    className={`num text-[10px] font-semibold px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                      period === p ? "bg-white text-accent shadow-2xs" : "text-slate-500 hover:text-slate-800"
                     }`}
                   >
                     {p}
@@ -164,8 +155,8 @@ export const KpiCard = ({ label, value, trend, icon, onClick, history }) => {
             <svg className="w-full h-full overflow-visible">
               <defs>
                 <linearGradient id={`grad-${label.replace(/\s+/g, "-")}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--color-brand-blue)" stopOpacity="0.22" />
-                  <stop offset="100%" stopColor="var(--color-brand-blue)" stopOpacity="0.0" />
+                  <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0.0" />
                 </linearGradient>
               </defs>
 
@@ -177,7 +168,7 @@ export const KpiCard = ({ label, value, trend, icon, onClick, history }) => {
                 <path
                   d={pathD}
                   fill="none"
-                  stroke="var(--color-brand-blue)"
+                  stroke="var(--color-accent)"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -192,18 +183,16 @@ export const KpiCard = ({ label, value, trend, icon, onClick, history }) => {
                     y1="0"
                     x2={hoveredPoint.svgX}
                     y2={svgHeight}
-                    stroke="var(--color-brand-coral)"
-                    strokeWidth="1.2"
-                    strokeDasharray="2 2"
+                    stroke="#CBD5E1"
+                    strokeWidth="1"
                   />
                   <circle
                     cx={hoveredPoint.svgX}
                     cy={hoveredPoint.svgY}
                     r="4"
-                    fill="var(--color-brand-cyan)"
+                    fill="var(--color-accent)"
                     stroke="#ffffff"
-                    strokeWidth="1.5"
-                    className="shadow-xs"
+                    strokeWidth="2"
                   />
                 </>
               )}
@@ -214,7 +203,7 @@ export const KpiCard = ({ label, value, trend, icon, onClick, history }) => {
                   cx={getCoords(data.length - 1).x}
                   cy={getCoords(data.length - 1).y}
                   r="3.5"
-                  fill="var(--color-brand-blue)"
+                  fill="var(--color-accent)"
                   stroke="#ffffff"
                   strokeWidth="1"
                 />

@@ -21,6 +21,15 @@ async function createOrder(req, res, next) {
   }
 }
 
+async function simulateBurst(req, res, next) {
+  try {
+    const summary = await orderService.simulateBurst(req.body, req.userId);
+    res.status(201).json({ success: true, data: summary, error: null });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function getOrder(req, res, next) {
   try {
     const order = await orderService.getOrderById(req.params.id, req.userId);
@@ -42,6 +51,7 @@ async function listOrders(req, res, next) {
 
 module.exports = {
   createOrder,
+  simulateBurst,
   getOrder,
   listOrders,
 };

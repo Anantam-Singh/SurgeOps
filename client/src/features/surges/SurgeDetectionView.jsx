@@ -54,18 +54,14 @@ export const SurgeDetectionView = () => {
   };
 
   // Helper to get cells text & styles
+  // Intensity is carried by text colour/weight plus a soft tint — not by a heavy
+  // left rule, which fought with the right-aligned numerals.
   const getCellClassName = (surgePct) => {
-    if (surgePct >= bandThresholds.critical) {
-      return "bg-rose-50/70 text-rose-700 font-extrabold border-l-4 border-l-rose-500";
-    } else if (surgePct >= bandThresholds.high) {
-      return "bg-amber-50/70 text-amber-700 font-bold border-l-4 border-l-amber-500";
-    } else if (surgePct >= bandThresholds.warning) {
-      return "bg-yellow-50/70 text-yellow-800 font-semibold border-l-4 border-l-yellow-400";
-    } else if (surgePct >= bandThresholds.watch) {
-      return "bg-sky-50/70 text-sky-700 font-semibold border-l-4 border-l-sky-400";
-    } else {
-      return "text-slate-500 font-medium";
-    }
+    if (surgePct >= bandThresholds.critical) return "bg-rose-50/60 text-rose-700 font-semibold";
+    if (surgePct >= bandThresholds.high) return "bg-amber-50/60 text-amber-700 font-semibold";
+    if (surgePct >= bandThresholds.warning) return "bg-yellow-50/60 text-yellow-800 font-medium";
+    if (surgePct >= bandThresholds.watch) return "bg-sky-50/60 text-sky-700 font-medium";
+    return "text-slate-500";
   };
 
   // Check overall status of an area
@@ -83,12 +79,12 @@ export const SurgeDetectionView = () => {
       {/* Toast Alert */}
       {showSweepSuccess && (
         <div className="fixed top-5 right-5 z-50 bg-slate-900 border border-slate-800 text-white rounded-3xl px-6 py-4 shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4">
-          <div className="p-1.5 rounded-full bg-brand-blue text-white">
+          <div className="p-1.5 rounded-full bg-accent text-white">
             <Check className="w-4 h-4" />
           </div>
           <div>
             <div className="text-sm font-bold">Detection Sweep Complete</div>
-            <div className="text-[10px] text-slate-400 font-mono">
+            <div className="text-[10px] text-slate-500 font-mono">
               All active micro-fulfillment centres analyzed successfully.
             </div>
           </div>
@@ -96,77 +92,61 @@ export const SurgeDetectionView = () => {
       )}
 
       {/* View Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight flex items-center gap-2">
-            Live Surge Detection
-          </h2>
-          <p className="text-xs text-slate-500 font-sans mt-0.5">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="max-w-2xl">
+          <h2 className="page-title">Live Surge Detection</h2>
+          <p className="page-sub">
             Real-time grid monitor highlighting supply-demand ratio surges and severe baseline anomalies.
           </p>
         </div>
 
         {/* Control bar */}
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Polling controller */}
-          <div className="bg-white border border-slate-200 rounded-full px-4 py-2 flex items-center gap-2 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-            <span className="text-xs font-mono font-bold text-slate-500">
-              Sweep in <strong className="text-slate-800 font-extrabold">{countdown}s</strong>
-            </span>
-            <button
-              onClick={handleManualRefresh}
-              className="text-slate-400 hover:text-slate-600 transition-all ml-1 cursor-pointer"
-              title="Refresh Grid Now"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* Sweep engine trigger */}
-          <button
-            onClick={handleRunDetect}
-            disabled={isLoading}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-brand-blue hover:bg-brand-blue/90 text-white text-xs font-bold rounded-full shadow-lg shadow-brand-blue/15 cursor-pointer transition-all disabled:opacity-50"
-          >
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <span className="num text-[12px] text-slate-500 px-1">Sweep in {countdown}s</span>
+          <button onClick={handleManualRefresh} className="icon-btn" title="Refresh grid now" aria-label="Refresh grid now">
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+          <button onClick={handleRunDetect} disabled={isLoading} className="btn btn-primary">
             {isLoading ? (
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Play className="w-3.5 h-3.5 fill-current" />
             )}
-            Run Sweep Detect
+            Run sweep
           </button>
         </div>
       </div>
 
-      {/* Simulator Switch (Throw 422 error simulation) - Required feature */}
-      <div className="bg-white border border-slate-200 rounded-[2rem] p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-extrabold text-slate-800 font-sans uppercase tracking-widest flex items-center gap-1.5">
-            <HelpCircle className="w-4 h-4 text-brand-blue" />
-            Simulator & Error Testing Suite
-          </div>
-          <p className="text-[11px] text-slate-500 font-sans mt-0.5 max-w-xl leading-normal font-medium">
-            To satisfy the <strong>Section 4.3 Error contract</strong>, toggle the switch below to simulate an <code>INSUFFICIENT_BASELINE (422)</code> error when clicking "Run Sweep Detect".
+      {/* Dev-only 422 simulator. Kept for the §4.3 error contract, but given
+          secondary visual weight — debug scaffolding should never outrank the
+          live operational data on the same screen (see DESIGN.md). */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-100/60 border border-slate-200/70">
+        <div className="flex items-start gap-2 text-slate-500 min-w-0">
+          <HelpCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+          <p className="text-[12px] leading-snug">
+            Developer tool — simulate an <code className="num text-[11px]">INSUFFICIENT_BASELINE (422)</code>{" "}
+            response on the next sweep.
           </p>
         </div>
-        <div className="flex items-center gap-2 bg-slate-50/50 px-4 py-2.5 border border-slate-200 rounded-full">
-          <span className="text-xs font-bold text-slate-600 font-mono">
-            Simulate 422 Error:
-          </span>
+        <label className="flex items-center gap-2 cursor-pointer shrink-0">
+          <span className="text-[12px] font-medium text-slate-600">Simulate 422</span>
           <button
+            type="button"
+            role="switch"
+            aria-checked={simulateInsufficientBaseline}
             onClick={() => setSimulateInsufficientBaseline(!simulateInsufficientBaseline)}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out outline-none ${
-              simulateInsufficientBaseline ? "bg-brand-blue" : "bg-slate-200"
-            }`}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors
+              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 ${
+                simulateInsufficientBaseline ? "bg-accent" : "bg-slate-300"
+              }`}
           >
             <span
-              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                simulateInsufficientBaseline ? "translate-x-5" : "translate-x-0"
-               }`}
+              className={`pointer-events-none absolute top-0.5 left-0.5 inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                simulateInsufficientBaseline ? "translate-x-4" : "translate-x-0"
+              }`}
             />
           </button>
-        </div>
+        </label>
       </div>
 
       {/* 422 Error Banner - Render if INSUFFICIENT_BASELINE was hit */}
@@ -176,7 +156,7 @@ export const SurgeDetectionView = () => {
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-rose-900 font-display uppercase tracking-wide">
+            <h4 className="text-sm font-bold text-rose-900 uppercase tracking-wide">
               Insufficient Baseline History (422 Error)
             </h4>
             <p className="text-xs text-rose-700 font-sans mt-1 leading-relaxed font-medium">
@@ -186,17 +166,41 @@ export const SurgeDetectionView = () => {
         </div>
       )}
 
+      {/* Quiet-state hint: surge detection compares current demand against
+          several days of baseline history, so a brand-new outlet (or one with no
+          recent orders) stays silent until that history accumulates — which can
+          otherwise read as "nothing is working". */}
+      {areas.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-[2rem] p-8 text-center text-slate-500 font-sans text-xs font-medium">
+          No outlets yet — add a fulfillment center on the <strong>Outlets</strong> page to start monitoring surges.
+        </div>
+      ) : areaDemands.length === 0 ? (
+        <div className="bg-sky-50/60 border border-sky-100 rounded-[2rem] p-6 flex items-start gap-4">
+          <div className="p-2 bg-sky-100 text-sky-700 rounded-2xl">
+            <HelpCircle className="w-5 h-5" />
+          </div>
+          <div>
+            <h4 className="text-sm font-bold text-sky-900">Building baseline history</h4>
+            <p className="text-xs text-sky-700 font-sans mt-1 leading-relaxed font-medium">
+              Surge detection compares current demand against several days of history, so new outlets stay quiet
+              until they've accumulated it. Keep ingesting orders — once a few days of activity build up, anomalies
+              start showing here automatically.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       {/* Live Surge Grid */}
-      <div className="bg-white border border-slate-200 rounded-[2rem] overflow-hidden shadow-sm">
+      <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50/75 border-b border-slate-200 text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">
-                <th className="p-4 pl-6">Area</th>
-                <th className="p-4 text-center">Beverages</th>
-                <th className="p-4 text-center">Snacks</th>
-                <th className="p-4 text-center">Essentials</th>
-                <th className="p-4 text-center pr-6">Store Anomaly Status</th>
+              <tr className="bg-white border-b border-hairline">
+                <th className="label sticky top-0 z-10 bg-white h-11 px-4 pl-6 font-medium">Area</th>
+                <th className="label sticky top-0 z-10 bg-white h-11 px-4 text-right font-medium">Beverages</th>
+                <th className="label sticky top-0 z-10 bg-white h-11 px-4 text-right font-medium">Snacks</th>
+                <th className="label sticky top-0 z-10 bg-white h-11 px-4 text-right font-medium">Essentials</th>
+                <th className="label sticky top-0 z-10 bg-white h-11 px-4 text-right pr-6 font-medium">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -208,37 +212,24 @@ export const SurgeDetectionView = () => {
                 const severity = getAreaSeverity(area._id);
 
                 return (
-                  <tr key={area._id} className="hover:bg-slate-50/50 transition-all">
+                  <tr key={area._id} className="hover:bg-slate-50/60 transition-colors">
                     {/* Area Info */}
-                    <td className="p-4 pl-6 font-bold text-slate-800 font-display">
-                      {area.name}
-                      <span className="text-[10px] text-slate-400 font-mono font-bold block mt-0.5 uppercase">
-                        Sensitivity: {area.config?.surgeSensitivity || "medium"}
+                    <td className="px-4 pl-6 py-2.5">
+                      <span className="text-[13px] font-medium text-slate-900 block leading-tight">{area.name}</span>
+                      <span className="text-[12px] text-slate-500 block leading-tight">
+                        {area.config?.surgeSensitivity || "medium"} sensitivity
                       </span>
                     </td>
 
-                    {/* Beverages cell */}
-                    <td className={`p-4 text-center transition-all ${getCellClassName(bev)}`}>
-                      <span className="text-sm font-mono">{bev}%</span>
-                    </td>
-
-                    {/* Snacks cell */}
-                    <td className={`p-4 text-center transition-all ${getCellClassName(snk)}`}>
-                      <span className="text-sm font-mono">{snk}%</span>
-                    </td>
-
-                    {/* Essentials cell */}
-                    <td className={`p-4 text-center transition-all ${getCellClassName(ess)}`}>
-                      <span className="text-sm font-mono">{ess}%</span>
-                    </td>
+                    <td className={`px-4 py-2.5 text-right num ${getCellClassName(bev)}`}>{bev}%</td>
+                    <td className={`px-4 py-2.5 text-right num ${getCellClassName(snk)}`}>{snk}%</td>
+                    <td className={`px-4 py-2.5 text-right num ${getCellClassName(ess)}`}>{ess}%</td>
 
                     {/* Store status cell */}
-                    <td className="p-4 text-center pr-6">
-                      <div className="flex items-center justify-center">
+                    <td className="px-4 pr-6 py-2.5">
+                      <div className="flex items-center justify-end">
                         {severity === "normal" ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-extrabold font-mono text-emerald-700 bg-emerald-50 rounded-full border border-emerald-100/50 tracking-wider">
-                            ● NORMAL
-                          </span>
+                          <span className="badge badge-ok">Normal</span>
                         ) : (
                           <SurgeBadge severity={severity} size="sm" />
                         )}
@@ -253,28 +244,20 @@ export const SurgeDetectionView = () => {
       </div>
 
       {/* Grid Status Legend */}
-      <div className="flex flex-wrap items-center gap-4 bg-slate-50/50 border border-slate-200 rounded-full p-4 px-6 text-xs font-bold text-slate-500 font-mono justify-center">
-        <span className="font-sans font-extrabold text-slate-800 uppercase tracking-widest mr-2">Legend:</span>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-          Normal (&lt;20%)
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-4 bg-sky-400 rounded-xs"></span>
-          Watch (20% - 39%)
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-4 bg-yellow-400 rounded-xs"></span>
-          Warning (40% - 59%)
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-4 bg-amber-500 rounded-xs"></span>
-          High (60% - 99%)
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-4 bg-rose-500 rounded-xs"></span>
-          Critical (&gt;=100%)
-        </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-[12px] text-slate-500">
+        <span className="label">Legend</span>
+        {[
+          ["bg-emerald-500", "Normal", "<20%"],
+          ["bg-sky-400", "Watch", "20–39%"],
+          ["bg-yellow-400", "Warning", "40–59%"],
+          ["bg-amber-500", "High", "60–99%"],
+          ["bg-rose-500", "Critical", "≥100%"],
+        ].map(([dot, name, range]) => (
+          <span key={name} className="flex items-center gap-1.5">
+            <span className={`w-2 h-2 rounded-full ${dot}`} aria-hidden="true" />
+            {name} <span className="num text-slate-500">{range}</span>
+          </span>
+        ))}
       </div>
     </div>
   );

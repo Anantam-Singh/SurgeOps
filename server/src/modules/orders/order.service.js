@@ -14,6 +14,7 @@ const productRepository = require("../products/product.repository");
 const areaService = require("../areas/area.service");
 const AppError = require("../../middleware/AppError");
 const hooks = require("../../middleware/hooks/registry");
+const { buildBurst, buildBaseline, MAX_ORDERS, MAX_DURATION_MINUTES } = require("./orderSimulator");
 
 function validateItems(items) {
   if (!Array.isArray(items) || items.length === 0) {
@@ -60,6 +61,100 @@ async function createOrder(payload, ownerId) {
   return order;
 }
 
+/**
+ * Simulate a burst of realistic traffic hitting one dark store, then run
+ * detection once over the result.
+ *
+ * This replaces the old client-side approach of POSTing the *same* basket N
+ * times: that produced N identical orders all stamped at the same instant (and
+ * N HTTP round-trips plus N detection sweeps). Real demand arrives as many
+ * different baskets spread over a window, which is both what the surge detector
+ * is designed to read and what makes the resulting numbers believable.
+ */
+async function simulateBurst(payload, ownerId) {
+  const { areaId, category, orders, durationMinutes, eventTags } = payload;
+
+  if (!areaId) {
+    throw new AppError("VALIDATION_ERROR", "areaId is required", 400);
+  }
+
+  const count = Number(orders);
+  const window = Number(durationMinutes);
+  if (!Number.isFinite(count) || count < 1 || count > MAX_ORDERS) {
+    throw new AppError("VALIDATION_ERROR", `orders must be between 1 and ${MAX_ORDERS}`, 400);
+  }
+  if (!Number.isFinite(window) || window < 1 || window > MAX_DURATION_MINUTES) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      `durationMinutes must be between 1 and ${MAX_DURATION_MINUTES}`,
+      400
+    );
+  }
+
+  // Confirms the target store belongs to whoever is asking.
+  const area = await areaService.getAreaById(areaId, ownerId);
+
+  const { items: products } = await productRepository.findAll({}, { page: 1, limit: 200 });
+  if (products.length === 0) {
+    throw new AppError("VALIDATION_ERROR", "No products in the catalog to simulate orders from", 400);
+  }
+
+  const tags = Array.isArray(eventTags) ? eventTags : [];
+  const areaIdStr = area._id.toString();
+
+  const generated = buildBurst({
+    areaId: areaIdStr,
+    products,
+    focusCategory: category,
+    orders: count,
+    durationMinutes: window,
+    eventTags: tags,
+  });
+
+  // Optionally lay down ordinary trading on the previous days first, so the
+  // detector has a real baseline to compare the burst against.
+  if (payload.includeBaseline) {
+    generated.push(
+      ...buildBaseline({
+        areaId: areaIdStr,
+        products,
+        focusCategory: category,
+        orders: count,
+        durationMinutes: window,
+        eventTags: tags,
+      })
+    );
+  }
+
+  // Price server-side from the catalog, same rule as a real order.
+  const priceBySku = new Map(products.map((p) => [p.sku, p.unitPrice ?? 0]));
+  const priced = generated.map((order) => ({
+    ...order,
+    totalAmount: order.items.reduce((sum, i) => sum + (priceBySku.get(i.sku) ?? 0) * i.qty, 0),
+  }));
+
+  const created = await orderRepository.createMany(priced);
+
+  // One detection sweep over the whole burst rather than one per order.
+  const surgeService = require("../surges/surge.service");
+  const alerts = await surgeService.runManualDetection({ areaId }, ownerId);
+
+  const burstOrders = priced.filter((o) => !o.eventTags.includes("baseline"));
+  const totalUnits = burstOrders.reduce(
+    (sum, o) => sum + o.items.reduce((s, i) => s + i.qty, 0),
+    0
+  );
+
+  return {
+    ordersCreated: burstOrders.length,
+    baselineOrdersCreated: created.length - burstOrders.length,
+    totalUnits,
+    focusCategory: category ?? null,
+    durationMinutes: window,
+    alertsCreated: alerts.length,
+  };
+}
+
 async function getOrderById(id, ownerId) {
   const order = await orderRepository.findById(id);
   if (!order) {
@@ -86,6 +181,7 @@ async function listOrders(query, ownerId) {
 
 module.exports = {
   createOrder,
+  simulateBurst,
   getOrderById,
   listOrders,
 };

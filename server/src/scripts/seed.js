@@ -12,15 +12,17 @@ const SurgeAlert = require("../modules/surges/surgeAlert.model");
 const Festival = require("../modules/events/festival.model");
 const User = require("../modules/users/user.model");
 const { buildHistoricalOrders, buildSurgeBurstOrders } = require("./lib/historicalOrders");
+const { hashPassword } = require("../modules/auth/password");
 
 const MONGO_URI = process.env.MONGO_URI;
 const RESET = process.argv.includes("--reset");
 
 // Areas are per-account (see area.model.js ownerId). Seeded demo data belongs
 // to this fixed demo identity rather than to whoever happens to run the seed
-// script — sign in with this email (passwordless, see POST /api/auth/email)
-// to see it. Every other account starts empty and adds its own outlets.
+// script — sign in with this email + password (see POST /api/auth/login) to
+// see it. Every other account starts empty and adds its own outlets.
 const DEMO_EMAIL = "demo@surgeops.local";
+const DEMO_PASSWORD = "surgeops-demo";
 
 const HISTORY_DAYS = 5;
 
@@ -124,12 +126,14 @@ async function run() {
     console.log("Cleared existing collections");
   }
 
+  // The demo account gets a known password so the seeded data is reachable from
+  // the sign-in form. It is a throwaway local demo identity, not a real account.
   const demoUser = await User.findOneAndUpdate(
     { provider: "email", providerId: DEMO_EMAIL },
-    { $set: { email: DEMO_EMAIL, name: "Demo Account" } },
+    { $set: { email: DEMO_EMAIL, name: "Demo Account", passwordHash: await hashPassword(DEMO_PASSWORD) } },
     { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   );
-  console.log(`Demo account ready: ${DEMO_EMAIL} (sign in with this email to see the seeded data)`);
+  console.log(`Demo account ready: ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
 
   const areasWithOwner = AREAS.map((area) => ({ ...area, ownerId: demoUser._id.toString() }));
   const createdAreas = await Area.insertMany(areasWithOwner);

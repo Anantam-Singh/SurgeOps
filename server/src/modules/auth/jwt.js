@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { JWT_SECRET } = require("../../config/env");
 
 function signToken(user) {
   return jwt.sign(
@@ -9,13 +10,13 @@ function signToken(user) {
       avatarUrl: user.avatarUrl,
       provider: user.provider,
     },
-    process.env.JWT_SECRET,
+    JWT_SECRET,
     { expiresIn: "7d" }
   );
 }
 
 function verifyToken(token) {
-  return jwt.verify(token, process.env.JWT_SECRET);
+  return jwt.verify(token, JWT_SECRET);
 }
 
 module.exports = { signToken, verifyToken };

@@ -86,6 +86,30 @@ async function updateArea(id, updates, ownerId) {
   return updated;
 }
 
+const STOCK_CATEGORY_RE = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * Manually adjust one category's stock at an area by a signed delta (positive to
+ * add stock, negative to remove). Applied atomically in the database (see
+ * areaRepository.applyStockDelta) — the same primitive the transfer engine uses
+ * when a recommendation is accepted, so a hand-entered restock and an automatic
+ * transfer stay consistent and can't clobber each other under concurrency.
+ */
+async function adjustStock(id, { category, deltaUnits }, ownerId) {
+  // Ownership + existence check (throws NOT_FOUND if it isn't this account's).
+  await getAreaById(id, ownerId);
+
+  if (!category || typeof category !== "string" || !STOCK_CATEGORY_RE.test(category)) {
+    throw new AppError("VALIDATION_ERROR", "category must be a valid category key", 400);
+  }
+  const delta = Number(deltaUnits);
+  if (!Number.isFinite(delta) || delta === 0) {
+    throw new AppError("VALIDATION_ERROR", "deltaUnits must be a non-zero number", 400);
+  }
+
+  return areaRepository.applyStockDelta(id, category, delta);
+}
+
 /** Used by other modules (orders/surges/recommendations/analytics) to scope
  * their own queries to only the areas this account owns. */
 async function getOwnedAreaIds(ownerId) {
@@ -98,5 +122,6 @@ module.exports = {
   getAreaById,
   listAreas,
   updateArea,
+  adjustStock,
   getOwnedAreaIds,
 };

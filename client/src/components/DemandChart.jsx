@@ -1,12 +1,15 @@
 import React, { useState } from "react";
 
-export const DemandChart = ({ type, data, title }) => {
+export const DemandChart = ({ type, data, title, action }) => {
   const [hoveredIndex, setHoveredIndex] = useState(null);
 
   if (!data || data.length === 0) {
     return (
-      <div className="bg-white border border-slate-100 rounded-xl p-8 text-center text-slate-400 font-sans">
-        No demand trend data available.
+      <div className="card card-p py-12 text-center">
+        <p className="text-[13px] font-semibold text-slate-700">No trend data</p>
+        <p className="text-[12px] text-slate-500 mt-1">
+          Select a fulfillment center, or wait for order activity to accumulate.
+        </p>
       </div>
     );
   }
@@ -41,22 +44,11 @@ export const DemandChart = ({ type, data, title }) => {
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-[2rem] p-6 md:p-8 shadow-sm">
-      {title && (
-        <div className="flex items-center justify-between mb-4">
-          <h4 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider font-sans">
-            {title}
-          </h4>
-          <div className="flex items-center gap-4 text-[11px] font-bold font-sans">
-            <div className="flex items-center gap-1.5 text-slate-400 uppercase tracking-wider">
-              <span className="w-3 h-3 rounded-xs bg-slate-200 border border-slate-300"></span>
-              Baseline
-            </div>
-            <div className="flex items-center gap-1.5 text-brand-blue uppercase tracking-wider">
-              <span className="w-3 h-3 rounded-xs bg-brand-blue"></span>
-              Current Demand
-            </div>
-          </div>
+    <div className="card card-p">
+      {(title || action) && (
+        <div className="card-hd">
+          <h4 className="section-title">{title}</h4>
+          {action}
         </div>
       )}
 
@@ -66,20 +58,33 @@ export const DemandChart = ({ type, data, title }) => {
           style={{ width: `${width}px`, minWidth: "100%" }}
           className="h-auto overflow-visible select-none font-sans"
         >
+          {/* Bar gradients (reference uses vertical gradient fills) */}
+          <defs>
+            {/* Flat fills — a solid accent for the live series, a neutral for
+                the baseline. Gradients read as decoration here. */}
+            <linearGradient id="bar-current" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--color-accent)" />
+              <stop offset="100%" stopColor="var(--color-accent)" />
+            </linearGradient>
+            <linearGradient id="bar-baseline" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#E2E8F0" />
+              <stop offset="100%" stopColor="#E2E8F0" />
+            </linearGradient>
+          </defs>
+
           {/* Grid lines */}
           {[0, 0.25, 0.5, 0.75, 1].map((ratio, i) => {
             const val = Math.round(maxValue * ratio);
             const y = getY(val);
             return (
-              <g key={i} className="opacity-40">
+              <g key={i}>
                 <line
                   x1={paddingLeft}
                   y1={y}
                   x2={width - paddingRight}
                   y2={y}
-                  stroke="#E2E8F0"
+                  stroke="#EEF1F5"
                   strokeWidth="1"
-                  strokeDasharray="4 4"
                 />
                 <text
                   x={paddingLeft - 10}
@@ -121,24 +126,24 @@ export const DemandChart = ({ type, data, title }) => {
                     onMouseLeave={() => setHoveredIndex(null)}
                     className="transition-all duration-200"
                   >
-                    {/* Baseline Bar */}
+                    {/* Baseline Bar — rounded top, soft neutral fill */}
                     <rect
                       x={baselineX}
                       y={baselineY}
                       width={barWidth}
                       height={Math.max(zeroY - baselineY, 1)}
-                      className="fill-slate-200 hover:fill-slate-300 transition-colors duration-150 rounded-xs"
-                      rx="2"
+                      fill="url(#bar-baseline)"
+                      rx={Math.min(barWidth / 2, 6)}
                     />
 
-                    {/* Current Demand Bar */}
+                    {/* Current Demand Bar — rounded top, brand gradient */}
                     <rect
                       x={currentX}
                       y={currentY}
                       width={barWidth}
                       height={Math.max(zeroY - currentY, 1)}
-                      className="fill-brand-blue hover:fill-brand-blue/90 transition-colors duration-150 rounded-xs"
-                      rx="2"
+                      fill="url(#bar-current)"
+                      rx={Math.min(barWidth / 2, 6)}
                     />
 
                     {/* Label at bottom — rotated so labels never collide regardless of count */}
@@ -169,7 +174,7 @@ export const DemandChart = ({ type, data, title }) => {
                           textAnchor="middle"
                           className="text-[10px] font-semibold fill-white"
                         >
-                          {d.label.toUpperCase()}
+                          {d.label}
                         </text>
                         <text
                           x={slotCenterX}
@@ -240,8 +245,8 @@ export const DemandChart = ({ type, data, title }) => {
                 {/* Gradient Definition */}
                 <defs>
                   <linearGradient id="chart-area-grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--color-brand-blue)" stopOpacity="0.2" />
-                    <stop offset="100%" stopColor="var(--color-brand-blue)" stopOpacity="0.0" />
+                    <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.14" />
+                    <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0" />
                   </linearGradient>
                 </defs>
 
@@ -249,7 +254,7 @@ export const DemandChart = ({ type, data, title }) => {
                 <path d={areaD} fill="url(#chart-area-grad)" />
 
                 {/* Stroke Line */}
-                <path d={pathD} fill="none" stroke="var(--color-brand-blue)" strokeWidth="2.5" strokeLinecap="round" />
+                <path d={pathD} fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" />
 
                 {/* Data Points */}
                 {points.map((val, index) => {
@@ -263,7 +268,7 @@ export const DemandChart = ({ type, data, title }) => {
                         cx={x}
                         cy={y}
                         r={isHovered ? 6 : 4}
-                        className="fill-white stroke-brand-blue stroke-2 cursor-pointer transition-all duration-150"
+                        className="fill-white stroke-accent stroke-2 cursor-pointer transition-all duration-150"
                       />
                       
                       {/* Label on bottom */}
@@ -301,21 +306,23 @@ export const DemandChart = ({ type, data, title }) => {
                   );
                 })}
 
-                {/* Surge Spike Indicator Annotation — only when there is an actual peak */}
+                {/* Peak annotation — static marker, no perpetual pulse ring
+                    (see DESIGN.md: idle animation on a monitoring surface
+                    trains the eye to ignore movement). */}
                 {points[peakIndex] > 0 && (
                   <g className="pointer-events-none">
-                    {/* Pulse Ring */}
-                    <circle cx={peakX} cy={peakY} r="12" fill="none" stroke="#EF4444" strokeWidth="1.5" className="animate-ping opacity-65" />
-                    <circle cx={peakX} cy={peakY} r="5" fill="#EF4444" />
-
-                    {/* Annotation Card */}
-                    <path d={`M ${peakX} ${peakY - 10} L ${peakX} ${peakY - 25}`} stroke="#EF4444" strokeWidth="1.5" strokeDasharray="2 2" />
-                    <rect x={peakX - 50} y={peakY - 55} width="100" height="30" rx="4" fill="#FEF2F2" stroke="#FCA5A5" strokeWidth="1" />
-                    <text x={peakX} y={peakY - 43} textAnchor="middle" className="text-[9px] font-bold fill-rose-600 font-sans uppercase">
-                      ⚡ Peak Demand
+                    <circle cx={peakX} cy={peakY} r="4.5" fill="#EF4444" />
+                    <path
+                      d={`M ${peakX} ${peakY - 9} L ${peakX} ${peakY - 22}`}
+                      stroke="#FCA5A5"
+                      strokeWidth="1"
+                      strokeDasharray="2 2"
+                    />
+                    <text x={peakX} y={peakY - 28} textAnchor="middle" className="text-[10px] fill-slate-500">
+                      Peak
                     </text>
-                    <text x={peakX} y={peakY - 33} textAnchor="middle" className="text-[8px] font-mono font-semibold fill-rose-500">
-                      {points[peakIndex]} units/hr
+                    <text x={peakX} y={peakY - 40} textAnchor="middle" className="text-[11px] font-mono fill-slate-700">
+                      {points[peakIndex]}
                     </text>
                   </g>
                 )}
@@ -324,6 +331,20 @@ export const DemandChart = ({ type, data, title }) => {
           })()}
         </svg>
       </div>
+
+      {/* Legend chips below the plot (reference layout) */}
+      {type === "bar" && (
+        <div className="flex flex-wrap items-center justify-center gap-5 mt-4 pt-4 border-t border-slate-100">
+          <span className="flex items-center gap-2 text-[12px] text-slate-500">
+            <span className="w-2.5 h-2.5 rounded-full bg-slate-300" aria-hidden="true" />
+            Baseline
+          </span>
+          <span className="flex items-center gap-2 text-[12px] text-slate-500">
+            <span className="w-2.5 h-2.5 rounded-full bg-accent" aria-hidden="true" />
+            Current demand
+          </span>
+        </div>
+      )}
     </div>
   );
 };

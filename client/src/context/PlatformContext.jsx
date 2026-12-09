@@ -1,11 +1,11 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from "react";
-import { getAreas, registerArea } from "../api/areas.api";
+import { getAreas, registerArea, adjustAreaStock } from "../api/areas.api";
 import { getProducts } from "../api/products.api";
-import { getOrders, createOrder } from "../api/orders.api";
+import { getOrders, createOrder, simulateBurst } from "../api/orders.api";
 import { listSurges, runDetect } from "../api/surges.api";
 import { listRecommendations, updateRecommendation } from "../api/recommendations.api";
 import { getAreaDemand } from "../api/analytics.api";
-import { getMe, postEmailLogin } from "../api/auth.api";
+import { getMe, postLogin, postRegister } from "../api/auth.api";
 import { usePolling } from "../hooks/usePolling";
 
 const PlatformContext = createContext(undefined);
@@ -109,8 +109,11 @@ export const PlatformProvider = ({ children }) => {
     if (!localStorage.getItem("surgeops_token")) return;
 
     // The orders table only needs recent activity — bounding it keeps the poll
-    // payload small regardless of how much historical data the DB has accumulated
-    // (the ML model trains on the full history directly from the backend).
+    // payload small regardless of how much historical data the DB has accumulated.
+    // NOTE: this 2-day view window is intentionally narrower than the server's
+    // ~5-day surge baseline (surge.service BASELINE_LOOKBACK_DAYS) and ML lookback
+    // (demandForecastModel TRAIN_LOOKBACK_DAYS): orders 2-5 days old still drive
+    // detection/forecasting even though they aren't listed here.
     const recentOrdersFrom = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
 
     const [areasData, productsData, ordersData, surgesData, recsData, demandData] = await Promise.all([
@@ -159,6 +162,21 @@ export const PlatformProvider = ({ children }) => {
     }
   };
 
+  // Simulate a store trading hard: the server generates varied baskets across a
+  // window and runs detection once, so this is a single request regardless of
+  // how many orders the burst contains.
+  const simulateDemand = async ({ areaId, category, orders, durationMinutes, eventTags }) => {
+    setIsLoading(true);
+    setDetectError(null);
+    try {
+      const summary = await simulateBurst({ areaId, category, orders, durationMinutes, eventTags });
+      await refresh();
+      return summary;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const runManualDetection = async () => {
     setIsLoading(true);
     setDetectError(null);
@@ -196,10 +214,10 @@ export const PlatformProvider = ({ children }) => {
     refresh();
   };
 
-  const login = async (email) => {
+  const login = async (email, password) => {
     setIsLoading(true);
     try {
-      const { token, user } = await postEmailLogin(email);
+      const { token, user } = await postLogin(email, password);
       localStorage.setItem("surgeops_token", token);
       setCurrentUser(user);
       localStorage.setItem("surgeops_user", JSON.stringify(user));
@@ -209,12 +227,12 @@ export const PlatformProvider = ({ children }) => {
     }
   };
 
-  const register = async (email, outlets) => {
+  const register = async (email, password, outlets) => {
     setIsLoading(true);
     try {
       // Real, distinct identity first — every call below (getAreas, registerArea,
       // refreshAll) is account-scoped and needs the token in place beforehand.
-      const { token, user } = await postEmailLogin(email);
+      const { token, user } = await postRegister(email, password);
       localStorage.setItem("surgeops_token", token);
       setCurrentUser(user);
       localStorage.setItem("surgeops_user", JSON.stringify(user));
@@ -270,6 +288,20 @@ export const PlatformProvider = ({ children }) => {
     }
   };
 
+  // Manual restock (or drawdown) of one category at an outlet. The backend keeps
+  // the outlet's overall capacity in step, so refreshing pulls both back updated.
+  const adjustStock = async (areaId, category, deltaUnits) => {
+    setIsLoading(true);
+    try {
+      const updated = await adjustAreaStock(areaId, category, deltaUnits);
+      setAreas((prev) => prev.map((a) => (a._id === areaId ? updated : a)));
+      await refresh();
+      return updated;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const logout = () => {
     setCurrentUser(null);
     localStorage.removeItem("surgeops_user");
@@ -301,7 +333,9 @@ export const PlatformProvider = ({ children }) => {
         isLoading,
         detectError,
         addOrder,
+        simulateDemand,
         addOutlet,
+        adjustStock,
         runManualDetection,
         updateRecommendationStatus,
         simulateInsufficientBaseline,

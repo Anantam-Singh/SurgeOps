@@ -78,8 +78,9 @@ async function getMlPrediction({ targetArea, category }) {
 }
 
 async function generateRecommendation({ alertId, withAiRationale = true, ownerId }) {
-  const alerts = await surgeRepository.findAll({});
-  const matchedAlert = alerts.find((a) => a._id.toString() === alertId);
+  // Direct id lookup — the previous findAll({}) pulled every account's alerts
+  // into memory just to pick one out by id, which does not scale.
+  const matchedAlert = await surgeRepository.findById(alertId);
 
   if (!matchedAlert) {
     throw new AppError("NOT_FOUND", "Surge alert not found", 404);
@@ -132,44 +133,16 @@ async function generateRecommendation({ alertId, withAiRationale = true, ownerId
   return recommendation;
 }
 
-function readCategoryStock(area, category) {
-  const stock = area.categoryStock?.get ? area.categoryStock.get(category) : area.categoryStock?.[category];
-  return stock ?? null;
-}
-
 // Accepting a transfer moves real inventory: overall capacity AND the specific
-// category's stock. Without the categoryStock shift, the deficit that triggered
-// the surge alert (computed from categoryStock in transferRecommender.js) would
-// never read as resolved no matter how many transfers were accepted.
+// category's stock (sku holds the category name for category-level recs). Both
+// shifts are applied atomically per store (areaRepository.applyStockDelta) so
+// concurrent transfers/restocks can't clobber each other. Without the
+// categoryStock shift, the deficit that triggered the surge alert (computed from
+// categoryStock in transferRecommender.js) would never read as resolved.
 async function applyCapacityShift({ targetAreaId, sourceAreaId, sku, transferQty }) {
   if (!transferQty) return;
-
-  const shiftArea = async (areaId, delta) => {
-    const area = await areaRepository.findById(areaId);
-    if (!area) return;
-
-    const updates = {
-      "capacity.currentUnits": Math.min(
-        area.capacity.maxUnits,
-        Math.max(0, area.capacity.currentUnits + delta)
-      ),
-    };
-
-    // sku holds the category name for category-level recommendations — only
-    // shift categoryStock when the area actually tracks that category.
-    const categoryStock = readCategoryStock(area, sku);
-    if (categoryStock) {
-      updates[`categoryStock.${sku}.currentUnits`] = Math.min(
-        categoryStock.maxUnits,
-        Math.max(0, categoryStock.currentUnits + delta)
-      );
-    }
-
-    await areaRepository.updateById(areaId, { $set: updates });
-  };
-
-  await shiftArea(targetAreaId, transferQty);
-  if (sourceAreaId) await shiftArea(sourceAreaId, -transferQty);
+  await areaRepository.applyStockDelta(targetAreaId, sku, transferQty);
+  if (sourceAreaId) await areaRepository.applyStockDelta(sourceAreaId, sku, -transferQty);
 }
 
 async function updateRecommendationStatus(id, status, ownerId) {
@@ -190,7 +163,16 @@ async function updateRecommendationStatus(id, status, ownerId) {
   const willApply = CAPACITY_APPLIED_STATUSES.includes(status);
 
   if (willApply && !alreadyApplied) {
-    await applyCapacityShift(recommendation);
+    // Atomically claim the transition into an applied status. Only the request
+    // that wins runs the (now atomic) capacity shift — so two concurrent accepts
+    // move stock exactly once, not twice.
+    const claimed = await recommendationRepository.claimStatusTransition(id, status, CAPACITY_APPLIED_STATUSES);
+    if (claimed) {
+      await applyCapacityShift(claimed);
+      return claimed;
+    }
+    // Lost the race: another request already applied it. Fall through to set the
+    // requested status without shifting stock again.
   }
 
   return recommendationRepository.updateStatus(id, status);

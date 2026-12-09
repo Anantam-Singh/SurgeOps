@@ -8,6 +8,8 @@
  * model actually learned, not just the raw deficit math.
  */
 
+const path = require("path");
+const { Worker } = require("worker_threads");
 const { RandomForestRegression } = require("ml-random-forest");
 
 const areaRepository = require("../../modules/areas/area.repository");
@@ -31,9 +33,14 @@ const MIN_TRAINING_ROWS = 20;
 // maxDepth, so the row cap is what actually keeps this safe — not depth alone.
 // These bounds keep a single training run around ~1-1.5s no matter how much
 // order history accumulates across accounts.
-const MAX_TRAINING_ROWS = 400;
-const N_ESTIMATORS = 30;
-const TREE_OPTIONS = { maxDepth: 10, minNumSamples: 5 };
+// Accuracy tuning: more trees cut prediction variance and a deeper tree with a
+// smaller leaf floor captures the diurnal/weekend interactions the shallower
+// forest under-fit, while a larger row cap feeds them more of the real history.
+// Measured ~2-3s per run on the seeded data — still well inside the 30-min
+// retrain cadence and startup budget.
+const MAX_TRAINING_ROWS = 700;
+const N_ESTIMATORS = 60;
+const TREE_OPTIONS = { maxDepth: 16, minNumSamples: 3 };
 
 const state = {
   model: null,
@@ -99,6 +106,32 @@ function computeConfidence(perTreeValues) {
   const relStd = mean > 0 ? std / mean : std;
   const confidence = 1 / (1 + relStd);
   return Math.round(Math.max(0.3, Math.min(0.95, confidence)) * 100) / 100;
+}
+
+// Train the forest in a worker thread so the CPU-bound fit never blocks the main
+// event loop / incoming requests. Resolves with the serialized model and its
+// feature importances; rejects on worker error so the caller keeps the previous
+// model rather than a half-built one.
+function trainInWorker(X, y, options) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, "trainingWorker.js"));
+    let settled = false;
+    const done = (fn, arg) => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      fn(arg);
+    };
+    worker.once("message", (msg) => {
+      if (msg.ok) done(resolve, msg);
+      else done(reject, new Error(msg.error));
+    });
+    worker.once("error", (err) => done(reject, err));
+    worker.once("exit", (code) => {
+      if (code !== 0) done(reject, new Error(`Training worker exited with code ${code}`));
+    });
+    worker.postMessage({ X, y, options });
+  });
 }
 
 // Reservoir-ish random sample (order doesn't matter for training data) — keeps
@@ -248,7 +281,7 @@ async function trainFromDatabase() {
   const X = rows.map((r) => r.features);
   const y = rows.map((r) => r.label);
 
-  const model = new RandomForestRegression({
+  const options = {
     nEstimators: N_ESTIMATORS,
     seed: 42,
     maxFeatures: 0.8,
@@ -258,14 +291,16 @@ async function trainFromDatabase() {
     // predictionValues() instead — and OOB collection can throw on small/unlucky
     // bagging splits (empty out-of-bag set for a tree), so skip it entirely.
     noOOB: true,
-  });
-  model.train(X, y);
+  };
 
-  state.model = model;
+  // Fit off the main thread; load the serialized result back here for serving.
+  const { modelJSON, featureImportances } = await trainInWorker(X, y, options);
+
+  state.model = RandomForestRegression.load(modelJSON);
   state.trained = true;
   state.sampleCount = rows.length;
   state.lastTrainedAt = new Date();
-  state.topFeatures = rankFeatureImportance(model.featureImportance());
+  state.topFeatures = rankFeatureImportance(featureImportances);
 
   return getStatus();
 }

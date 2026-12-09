@@ -105,21 +105,18 @@ export const DashboardView = ({ setActiveTab }) => {
   return (
     <div className="space-y-6">
       {/* View Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight flex items-center gap-2">
-            <Zap className="w-5 h-5 text-brand-blue fill-brand-cyan/20 animate-pulse" />
-            Operations Control Dashboard
+          <h2 className="page-title flex items-center gap-2">
+            <Zap className="w-5 h-5 text-accent" />
+            Operations Control
           </h2>
-          <p className="text-xs text-slate-500 font-sans mt-0.5">
+          <p className="page-sub">
             Real-time supply-demand anomaly monitor and predictive inventory routing.
           </p>
         </div>
-        <button
-          onClick={resetSimulationData}
-          className="text-xs font-black text-brand-blue bg-white border border-brand-coral hover:bg-brand-coral/5 px-4 py-2 rounded-full transition-all cursor-pointer shadow-xs"
-        >
-          Refresh Data
+        <button onClick={resetSimulationData} className="btn btn-ghost btn-sm shrink-0">
+          Refresh data
         </button>
       </div>
 
@@ -135,32 +132,32 @@ export const DashboardView = ({ setActiveTab }) => {
         ) : (
           <>
             <KpiCard
-              label="Orders / Hr"
+              label="Orders / hr"
               value={ordersPerHour.toLocaleString()}
               trend={ordersTrend}
               history={ordersHistory}
-              icon={<ShoppingBag className="w-5 h-5 text-brand-blue" />}
+              icon={<ShoppingBag className="w-5 h-5" />}
               onClick={() => setActiveTab?.("orders")}
             />
             <KpiCard
-              label="Active Surges"
+              label="Active surges"
               value={activeAlertsCount}
-              trend={{ text: `${activeAlertsCount > 2 ? "High Alert" : "Steady"}`, type: activeAlertsCount > 2 ? "decrease" : "neutral" }}
-              icon={<AlertTriangle className="w-5 h-5 text-amber-500" />}
+              trend={{ text: `${activeAlertsCount > 2 ? "High alert" : "Steady"}`, type: activeAlertsCount > 2 ? "decrease" : "neutral" }}
+              icon={<AlertTriangle className="w-5 h-5" />}
               onClick={() => setActiveTab?.("surges")}
             />
             <KpiCard
-              label="Areas at Risk"
+              label="Areas at risk"
               value={riskAreasCount}
               trend={{ text: riskAreasCount > 0 ? `${riskAreasCount} critical hotspot${riskAreasCount > 1 ? "s" : ""}` : "all clear", type: riskAreasCount > 0 ? "decrease" : "neutral" }}
-              icon={<ShieldCheck className="w-5 h-5 text-emerald-500" />}
+              icon={<ShieldCheck className="w-5 h-5" />}
               onClick={() => setActiveTab?.("analytics")}
             />
             <KpiCard
-              label="Pending Recommendations"
+              label="Pending recommendations"
               value={pendingRecsCount}
               trend={{ text: pendingRecsCount > 0 ? "action suggested" : "none pending", type: pendingRecsCount > 0 ? "increase" : "neutral" }}
-              icon={<HelpCircle className="w-5 h-5 text-brand-coral" />}
+              icon={<HelpCircle className="w-5 h-5" />}
               onClick={() => setActiveTab?.("recommendations")}
             />
           </>
@@ -170,14 +167,11 @@ export const DashboardView = ({ setActiveTab }) => {
       {/* Primary Grid: Active Alerts & Top Areas */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Active Surge Alerts */}
-        <div className="bg-white border border-slate-200/60 rounded-3xl p-6 md:p-8 shadow-xs lg:col-span-2 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-5 border-b border-slate-100 pb-4">
-            <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest font-sans flex items-center gap-2">
-              <span className="w-1.5 h-3.5 bg-brand-blue rounded-xs"></span>
-              Active Demand Surges
-            </h3>
-            <span className="text-[10px] font-black font-mono text-brand-blue bg-white px-2.5 py-1 rounded-full border border-brand-coral tracking-wider">
-              {surgeAlerts.length} Active Hotspots
+        <div className="card card-p lg:col-span-2">
+          <div className="card-hd">
+            <h3 className="section-title">Active demand surges</h3>
+            <span className={`badge ${surgeAlerts.length > 0 ? "badge-accent" : "badge-neutral"}`}>
+              {surgeAlerts.length} active
             </span>
           </div>
 
@@ -192,21 +186,21 @@ export const DashboardView = ({ setActiveTab }) => {
                   return (
                     <div
                       key={alert._id}
-                      className="flex items-center justify-between p-4 bg-slate-50/40 hover:bg-white hover:shadow-md hover:border-slate-200/80 rounded-2xl border border-slate-100/80 transition-all duration-300 group"
+                      className="flex items-center justify-between gap-3 py-3 px-3 -mx-1 rounded-lg hover:bg-slate-50 transition-colors"
                     >
-                      <div className="flex items-center gap-3.5">
-                        <div className="relative flex items-center justify-center">
-                          <span className={`absolute inline-flex h-2 w-2 rounded-full ${isCritical ? "bg-rose-500 animate-ping" : "bg-brand-cyan animate-ping"} opacity-75`} />
-                          <span className={`relative inline-flex rounded-full h-2 w-2 ${isCritical ? "bg-rose-600" : "bg-brand-blue"}`} />
-                        </div>
-                        <div>
-                          <span className="text-sm font-bold text-slate-800 font-display group-hover:text-brand-blue transition-colors">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`shrink-0 h-2 w-2 rounded-full ${isCritical ? "bg-rose-500" : "bg-accent"}`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <span className="text-[13px] font-semibold text-slate-900 truncate block">
                             {area?.name || alert.areaId}
                           </span>
-                          <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-400 font-medium">
-                            <span>Category: <strong className="text-slate-600 font-semibold uppercase font-mono tracking-wide">{alert.category}</strong></span>
-                            <span>•</span>
-                            <span>Surge: <strong className="text-brand-blue font-bold font-mono">{alert.surgePercentage}%</strong></span>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[12px] text-slate-500">
+                            <span className="capitalize">{alert.category}</span>
+                            <span className="text-slate-300">·</span>
+                            <span className="num text-slate-700 font-medium">+{alert.surgePercentage}%</span>
                           </div>
                         </div>
                       </div>
@@ -215,8 +209,11 @@ export const DashboardView = ({ setActiveTab }) => {
                   );
                 })
               ) : (
-                <div className="p-12 text-center text-slate-400 text-xs font-semibold font-mono border-2 border-dashed border-slate-100 rounded-2xl">
-                  No active demand surges detected. System is steady.
+                <div className="py-12 text-center border border-dashed border-slate-200 rounded-xl">
+                  <p className="text-[13px] font-semibold text-slate-700">No active surges</p>
+                  <p className="text-[12px] text-slate-500 mt-1">
+                    Demand is tracking close to baseline across every outlet.
+                  </p>
                 </div>
               )}
             </div>
@@ -224,43 +221,36 @@ export const DashboardView = ({ setActiveTab }) => {
         </div>
 
         {/* Top Areas List */}
-        <div className="bg-white border border-slate-200/60 rounded-3xl p-6 md:p-8 shadow-xs">
-          <div className="flex items-center justify-between mb-5 border-b border-slate-100 pb-4">
-            <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest font-sans flex items-center gap-2">
-              <span className="w-1.5 h-3.5 bg-brand-blue rounded-xs"></span>
-              Top Surging Areas
-            </h3>
-            <span className="text-[9px] font-bold font-mono text-slate-400 uppercase tracking-widest">
-              Live Ranking
-            </span>
+        <div className="card card-p">
+          <div className="card-hd">
+            <h3 className="section-title">Top surging areas</h3>
+            <span className="label-faint">Live</span>
           </div>
 
           {isLoading ? (
             <TopAreasSkeleton />
           ) : (
-            <div className="space-y-4">
+            <div className="divide-y divide-slate-100">
               {topAreas.map((area, index) => (
-                <div key={area._id} className="flex items-center justify-between p-2.5 hover:bg-slate-50/50 rounded-2xl transition-colors duration-200">
-                  <div className="flex items-center gap-3">
-                    <span className="w-7 h-7 flex items-center justify-center rounded-xl bg-slate-50 text-slate-800 font-black text-xs font-mono border border-slate-200/50 shadow-2xs">
-                      0{index + 1}
+                <div key={area._id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="num w-6 h-6 shrink-0 flex items-center justify-center rounded-md bg-slate-100 text-slate-500 text-[11px] font-semibold">
+                      {index + 1}
                     </span>
-                    <div>
-                      <span className="text-xs font-black text-slate-800 block tracking-tight font-display">
+                    <div className="min-w-0">
+                      <span className="text-[13px] font-semibold text-slate-900 block truncate">
                         {area.name}
                       </span>
-                      <span className="text-[10px] font-mono text-slate-400 mt-0.5 block font-bold">
-                        {area.city} · {(area.config?.surgeSensitivity || "medium").toUpperCase()} SENSITIVITY
+                      <span className="text-[12px] text-slate-500 block truncate">
+                        {area.city} · {area.config?.surgeSensitivity || "medium"} sensitivity
                       </span>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <span className="text-xs font-black text-brand-blue font-mono block">
+                  <div className="text-right shrink-0">
+                    <span className="num text-[13px] font-semibold text-slate-900 block">
                       {area.avgSurge}%
                     </span>
-                    <span className="text-[8px] text-slate-400 font-mono uppercase font-bold block tracking-wider mt-0.5">
-                      Avg Surge
-                    </span>
+                    <span className="text-[11px] text-slate-500 block">avg surge</span>
                   </div>
                 </div>
               ))}
@@ -273,7 +263,7 @@ export const DashboardView = ({ setActiveTab }) => {
       {isLoading ? (
         <ChartSkeleton />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-[2rem] overflow-hidden shadow-sm">
+        <div className="card overflow-hidden">
           <DemandChart
             type="line"
             data={systemTrendData}

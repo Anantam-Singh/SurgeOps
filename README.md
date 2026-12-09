@@ -59,8 +59,24 @@ npm install
 npm run dev                 # http://localhost:3000
 ```
 
-Sign in with **demo@surgeops.local** (passwordless) to see the seeded demo network,
-or any other email / Google / GitHub to start a fresh, empty account.
+Sign in with **demo@surgeops.local** / **surgeops-demo** to see the seeded demo
+network, or register any other email (or use Google / GitHub) to start a fresh,
+empty account.
+
+The server validates required configuration at startup and exits with an
+actionable message if `MONGO_URI` or `JWT_SECRET` is missing, rather than
+failing cryptically on the first query or login.
+
+### Tests
+
+The backend's pure business logic (surge velocity, transfer recommender,
+threshold resolution, offline AI reasoning, ML feature vectors) is covered by a
+unit-test suite using Node's built-in test runner — no extra dependencies:
+
+```bash
+cd server
+npm test
+```
 
 ### New accounts and surge detection
 
@@ -92,12 +108,15 @@ Frontend: `client/.env` → `VITE_API_BASE_URL=http://localhost:5000`.
 All routes except `/api/auth/*`, `/api/health`, and product reads require `Authorization: Bearer <jwt>`.
 
 ```
-POST  /api/auth/email               passwordless login { email }
+POST  /api/auth/register            create account / set password { email, password }
+POST  /api/auth/login               email + password login { email, password }
 GET   /api/auth/google|github       OAuth flows (redirect back with ?token=)
 GET   /api/auth/me                  current identity
 
 GET/POST/PATCH /api/areas           your fulfillment centers
+PATCH /api/areas/:id/stock          manually adjust one category's stock { category, deltaUnits }
 GET/POST       /api/orders          order feed / ingestion (triggers detection)
+POST  /api/orders/simulate         simulate a store trading { areaId, category?, orders, durationMinutes, includeBaseline? }
 GET   /api/surges?status=open       surge alerts   POST /api/surges/detect  manual sweep
 GET   /api/recommendations          transfer recommendations
 PATCH /api/recommendations/:id/status   accepted | rejected | executed
@@ -108,10 +127,17 @@ GET   /api/ml/status                model state   POST /api/ml/train  manual ret
 
 ## Known limitations
 
-- Email login is passwordless: each address is a distinct isolated account, but ownership of the address is not verified. Use OAuth for verified identity.
+- Email sign-in uses a real password, hashed with scrypt (random per-password salt, parameters stored alongside the hash — see `modules/auth/password.js`). Ownership of the address is still not email-verified, so whoever registers an address first claims it; use OAuth for a provider-verified identity.
+- Accounts are unified by email — signing in to the same address via email or Google/GitHub resolves to one account, so data never fragments across login methods. An account created via OAuth can add a password through **Register**.
+- Existing accounts without a password (created before passwords, or via OAuth) can have one set from the CLI:
+  ```bash
+  cd server
+  npm run set-password -- --email=you@example.com --password='your password'
+  ```
 - The ML model trains globally across accounts (patterns only — no account's raw numbers are exposed to another).
 - The product catalog is shared across accounts (reads public, mutations require auth).
-- ML training is synchronous on the Node event loop; it is deliberately capped (~400 sampled rows, 30 trees) to stay ~1s per run.
+- ML training runs in a worker thread (`engine/ml/trainingWorker.js`), off the main event loop, and is capped (~700 sampled rows, 60 trees) so a retrain never blocks incoming requests.
+- **Time windows differ by purpose, by design:** the dashboard's orders table shows only the last ~2 days (recent activity), while surge detection compares against a ~5-day baseline (`surge.service.js` `BASELINE_LOOKBACK_DAYS`) and ML training looks back ~5 days (`demandForecastModel.js` `TRAIN_LOOKBACK_DAYS`). So orders older than 2 days are still used by detection/ML even though they don't appear in the table — "not in the table" does not mean "not in the system". Data older than all three windows is inert until refreshed.
 
 ## License
 
