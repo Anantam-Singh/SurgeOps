@@ -13,9 +13,13 @@
     "seed": "node src/scripts/seed.js",
     "seed:reset": "node src/scripts/seed.js --reset",
     "seed:orders": "node src/scripts/seed_orders.js",
+    "demo:data": "node src/scripts/seed_demo.js",
     "backfill-baseline": "node src/scripts/backfill_baseline.js",
     "set-password": "node src/scripts/set_password.js",
-    "migrate:dedupe-users": "node src/scripts/migrate_dedupe_users.js"
+    "migrate:dedupe-users": "node src/scripts/migrate_dedupe_users.js",
+    "eval": "node eval/run.js",
+    "eval:db": "node eval/run.js --source=db",
+    "eval:all": "node eval/run.js --source=all"
   },
   "keywords": [],
   "author": "",
@@ -26,7 +30,6 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.2",
-    "ml-random-forest": "^2.1.0",
     "mongoose": "^9.7.3",
     "morgan": "^1.11.0",
     "node-cron": "^4.6.0",
