@@ -9,7 +9,9 @@ async function detectManual(req, res, next) {
   try {
     const { areaId, windowMinutes, strategy } = req.body;
 
-    if (strategy && strategy !== "rule_based_v1") {
+    // Only one detector exists; "rule_based_v1" is still accepted as an alias so
+    // existing clients keep working after the v2 (significance-checked) rule.
+    if (strategy && !["rule_based_v1", "rule_based_v2"].includes(strategy)) {
       throw new AppError("VALIDATION_ERROR", `Unsupported strategy: ${strategy}`, 400);
     }
 

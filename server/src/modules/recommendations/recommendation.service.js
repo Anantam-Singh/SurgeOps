@@ -3,9 +3,11 @@ const surgeRepository = require("../surges/surge.repository");
 const areaRepository = require("../areas/area.repository");
 const areaService = require("../areas/area.service");
 const productRepository = require("../products/product.repository");
+const orderRepository = require("../orders/order.repository");
 const AppError = require("../../middleware/AppError");
 const { computeDeficit, findBestSource } = require("../../engine/recommender/transferRecommender");
 const demandForecastModel = require("../../engine/ml/demandForecastModel");
+const { describeFeature } = require("../../engine/ml/features");
 const aiService = require("../../ai/aiService");
 const hooks = require("../../middleware/hooks/registry");
 
@@ -61,7 +63,9 @@ async function tryGenerateRationale({ targetArea, sourceArea, category, match, d
           mlForecast: {
             predictedDemandNextWindow: mlPrediction.predictedDemand,
             confidence: mlPrediction.confidence,
-            topDrivers: mlPrediction.topFeatures.map((f) => f.name),
+            // Plain words, not feature keys: every provider (offline template
+            // or LLM) writes them straight into the explanation.
+            topDrivers: mlPrediction.topFeatures.map((f) => describeFeature(f.name)),
           },
         }
       : {}),
@@ -73,8 +77,19 @@ async function tryGenerateRationale({ targetArea, sourceArea, category, match, d
 
 async function getMlPrediction({ targetArea, category }) {
   const surgeService = require("../surges/surge.service");
-  const orders = await surgeService.fetchRelevantOrders(targetArea._id.toString(), 60);
-  return demandForecastModel.predictForAreaCategory({ area: targetArea, category, orders });
+  // Exactly the history the model's features read (a week for the store's
+  // usual level), so a live forecast sees what its training rows saw.
+  const from = new Date(Date.now() - demandForecastModel.LIVE_HISTORY_MS);
+  const [orders, weekendFactors] = await Promise.all([
+    orderRepository.findAll({ areaId: targetArea._id.toString(), from: from.toISOString() }),
+    surgeService.getWeekendFactors(targetArea._id),
+  ]);
+  return demandForecastModel.predictForAreaCategory({
+    area: targetArea,
+    category,
+    orders,
+    weekendFactor: weekendFactors[category] ?? 1,
+  });
 }
 
 async function generateRecommendation({ alertId, withAiRationale = true, ownerId }) {

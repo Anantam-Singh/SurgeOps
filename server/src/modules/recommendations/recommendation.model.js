@@ -23,7 +23,7 @@ const featureImportanceSchema = new mongoose.Schema(
   { _id: false }
 );
 
-// Output of engine/ml/demandForecastModel.js (random forest regression) — the
+// Output of engine/ml/demandForecastModel.js (boosting + GLM ensemble) — the
 // forecast that made transferQty forward-looking instead of a snapshot heuristic.
 const mlPredictionSchema = new mongoose.Schema(
   {
