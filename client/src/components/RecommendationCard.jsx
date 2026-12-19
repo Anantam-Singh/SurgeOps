@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowRight, Sparkles, AlertTriangle, Check, X, Brain } from "lucide-react";
 import { ConfidenceMeter } from "./ConfidenceMeter";
+import { featureLabel } from "../lib/format";
 
 export const RecommendationCard = ({
   recommendation,
@@ -136,7 +137,7 @@ export const RecommendationCard = ({
             </div>
             {recommendation.mlPrediction.topFeatures?.length > 0 && (
               <p className="text-[12px] text-slate-500 mt-1">
-                Drivers: {recommendation.mlPrediction.topFeatures.map((f) => f.name).join(", ")}
+                Drivers: {recommendation.mlPrediction.topFeatures.map((f) => featureLabel(f.name)).join(", ")}
               </p>
             )}
           </div>

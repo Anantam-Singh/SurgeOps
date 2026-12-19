@@ -1,0 +1,271 @@
+{
+ "setup": {
+  "stores": 11,
+  "trainRows": 5979,
+  "availableTrainRows": 5979,
+  "testRows": 2355,
+  "trainFraction": 0.7
+ },
+ "model": {
+  "n": 2355,
+  "meanActual": 8.123566878980892,
+  "mae": 2.4386411889596604,
+  "rmse": 6.3047516876469825,
+  "bias": 0.019957537154989383,
+  "wape": 0.3001934033767184,
+  "forecastAccuracy": 0.6998065966232816,
+  "mape": 0.37463714754171273,
+  "smape": 0.5083630403478794,
+  "r2": 0.46046479127794715,
+  "withinTolerance": 0.7070063694267515
+ },
+ "baselines": {
+  "lastHour": {
+   "n": 2355,
+   "meanActual": 8.123566878980892,
+   "mae": 4.602972399150743,
+   "rmse": 9.527922981856818,
+   "bias": 0.09936305732484077,
+   "wape": 0.5666196226020594,
+   "forecastAccuracy": 0.43338037739794055,
+   "mape": 0.7366107115797637,
+   "smape": 0.7320386441720612,
+   "r2": -0.23219741561021334,
+   "withinTolerance": 0.44331210191082804
+  },
+  "sameHourYesterday": {
+   "n": 2355,
+   "meanActual": 8.123566878980892,
+   "mae": 3.4819532908704884,
+   "rmse": 6.7655302194833995,
+   "bias": -0.0535031847133758,
+   "wape": 0.42862369975432546,
+   "forecastAccuracy": 0.5713763002456745,
+   "mape": 0.5620265674764237,
+   "smape": 0.6398419315593572,
+   "r2": 0.3787198268474328,
+   "withinTolerance": 0.5409766454352442
+  },
+  "median5d": {
+   "n": 2355,
+   "meanActual": 8.123566878980892,
+   "mae": 2.9609341825902336,
+   "rmse": 6.38692267969076,
+   "bias": -0.44203821656050957,
+   "wape": 0.3644869583398672,
+   "forecastAccuracy": 0.6355130416601328,
+   "mape": 0.48041148052804633,
+   "smape": 0.5528315778426257,
+   "r2": 0.44630941987264894,
+   "withinTolerance": 0.5970276008492569
+  }
+ },
+ "skill": {
+  "vsLastHour": 0.4702029520295202,
+  "vsSameHourYesterday": 0.29963414634146335,
+  "vsMedian5d": 0.17639466513695679
+ },
+ "bestBaseline": {
+  "name": "median5d",
+  "mae": 2.9609341825902336
+ },
+ "withoutSpikes": {
+  "spikeHours": 11,
+  "spikeShareOfUnits": 0.0380534211489206,
+  "largestSpike": 177,
+  "model": {
+   "n": 2344,
+   "meanActual": 7.851109215017065,
+   "mae": 2.1527303754266214,
+   "rmse": 2.9274504044145933,
+   "bias": 0.3174061433447099,
+   "wape": 0.2741944248220399,
+   "forecastAccuracy": 0.7258055751779602,
+   "mape": 0.3715766917944162,
+   "smape": 0.5023451374563545,
+   "r2": 0.8109205204947384,
+   "withinTolerance": 0.7103242320819113
+  },
+  "baselines": {
+   "lastHour": {
+    "n": 2344,
+    "meanActual": 7.851109215017065,
+    "mae": 4.2790102389078495,
+    "rmse": 7.074445672274674,
+    "bias": 0.3191126279863481,
+    "wape": 0.5450198337227626,
+    "forecastAccuracy": 0.45498016627723736,
+    "mape": 0.7339085656216392,
+    "smape": 0.7270785435770354,
+    "r2": -0.10420608819799115,
+    "withinTolerance": 0.4449658703071672
+   },
+   "sameHourYesterday": {
+    "n": 2344,
+    "meanActual": 7.851109215017065,
+    "mae": 3.2517064846416384,
+    "rmse": 4.537293324959667,
+    "bias": 0.19283276450511946,
+    "wape": 0.4141716024561213,
+    "forecastAccuracy": 0.5858283975438787,
+    "mape": 0.5612345666736258,
+    "smape": 0.6366549685140508,
+    "r2": 0.5457875665568547,
+    "withinTolerance": 0.5426621160409556
+   },
+   "median5d": {
+    "n": 2344,
+    "meanActual": 7.851109215017065,
+    "mae": 2.718430034129693,
+    "rmse": 3.8086707256266896,
+    "bias": -0.18771331058020477,
+    "wape": 0.34624789436504916,
+    "forecastAccuracy": 0.6537521056349509,
+    "mape": 0.47891437367531803,
+    "smape": 0.5487707211407244,
+    "r2": 0.679954178507671,
+    "withinTolerance": 0.5994027303754266
+   }
+  },
+  "skill": {
+   "vsLastHour": 0.4969092721834496,
+   "vsSameHourYesterday": 0.33796903699816316,
+   "vsMedian5d": 0.20809792843691144
+  },
+  "bestBaseline": {
+   "name": "median5d",
+   "mae": 2.718430034129693
+  }
+ },
+ "byCategory": {
+  "essentials": {
+   "n": 785,
+   "meanActual": 7.677707006369427,
+   "mae": 2.2203821656050957,
+   "rmse": 3.978124898366864,
+   "bias": 0.15414012738853503,
+   "wape": 0.289198606271777,
+   "forecastAccuracy": 0.7108013937282229,
+   "mape": 0.34411255514823513,
+   "smape": 0.4933508833239413,
+   "r2": 0.6567232546788613,
+   "withinTolerance": 0.7235668789808917
+  },
+  "beverages": {
+   "n": 785,
+   "meanActual": 9.842038216560509,
+   "mae": 3.043312101910828,
+   "rmse": 9.601817768453989,
+   "bias": -0.29936305732484075,
+   "wape": 0.309215635516438,
+   "forecastAccuracy": 0.6907843644835621,
+   "mape": 0.3970978681114473,
+   "smape": 0.50919047967167,
+   "r2": 0.309236104160434,
+   "withinTolerance": 0.6713375796178344
+  },
+  "snacks": {
+   "n": 785,
+   "meanActual": 6.850955414012739,
+   "mae": 2.0522292993630575,
+   "rmse": 3.3510146766400957,
+   "bias": 0.2050955414012739,
+   "wape": 0.29955373744886576,
+   "forecastAccuracy": 0.7004462625511343,
+   "mape": 0.38257616656667304,
+   "smape": 0.5225477580480304,
+   "r2": 0.6938764360183614,
+   "withinTolerance": 0.7261146496815286
+  }
+ },
+ "confidence": {
+  "spearmanConfidenceVsError": -0.24640058453638047,
+  "spearmanConfidenceVsRelativeError": 0.2969362956428336,
+  "low": {
+   "n": 785,
+   "meanConfidence": 0.5576050955414019,
+   "mae": 2.6318471337579616,
+   "wape": 0.22058509502455692,
+   "hitRate": 0.5987261146496815
+  },
+  "mid": {
+   "n": 785,
+   "meanConfidence": 0.6842929936305719,
+   "mae": 2.305732484076433,
+   "wape": 0.23989396951623593,
+   "hitRate": 0.7197452229299363
+  },
+  "high": {
+   "n": 785,
+   "meanConfidence": 0.8959108280254835,
+   "mae": 2.378343949044586,
+   "wape": 0.840990990990991,
+   "hitRate": 0.802547770700637
+  },
+  "overall": {
+   "n": 2355,
+   "meanConfidence": 0.7126029723991467,
+   "mae": 2.4386411889596604,
+   "wape": 0.3001934033767184,
+   "hitRate": 0.7070063694267515
+  }
+ },
+ "featureImportance": [
+  {
+   "name": "profileDemand",
+   "importance": 0.603
+  },
+  {
+   "name": "recentVsProfile",
+   "importance": 0.179
+  },
+  {
+   "name": "recentVelocity",
+   "importance": 0.104
+  },
+  {
+   "name": "hourOfDay",
+   "importance": 0.056
+  },
+  {
+   "name": "sameHourMedian",
+   "importance": 0.031
+  },
+  {
+   "name": "priorVsProfile",
+   "importance": 0.022
+  },
+  {
+   "name": "priorVelocity",
+   "importance": 0.003
+  },
+  {
+   "name": "weatherMultiplier",
+   "importance": 0.002
+  },
+  {
+   "name": "dayOfWeek",
+   "importance": 0.001
+  },
+  {
+   "name": "isWeekend",
+   "importance": 0
+  },
+  {
+   "name": "categoryIndex",
+   "importance": 0
+  },
+  {
+   "name": "areaUtilizationPct",
+   "importance": 0
+  },
+  {
+   "name": "festivalMultiplier",
+   "importance": 0
+  },
+  {
+   "name": "expectedDemand",
+   "importance": 0
+  }
+ ]
+}

@@ -39,11 +39,20 @@ async function getAreaDemand({ areaId, category, windowMinutes, ownerId } = {}) 
   // a remote Atlas cluster: this endpoint is polled every ~20s by the frontend).
   const perAreaResults = await Promise.all(
     areas.map(async (area) => {
-      const orders = await surgeService.fetchRelevantOrders(area._id.toString(), resolvedWindow);
+      const [orders, weekendFactors] = await Promise.all([
+        surgeService.fetchRelevantOrders(area._id.toString(), resolvedWindow),
+        surgeService.getWeekendFactors(area._id),
+      ]);
 
       return categories.map((cat) => {
         const currentDemand = calculateCurrentDemand({ orders, category: cat, windowMinutes: resolvedWindow });
-        const { baseline } = calculateBaselineDemand({ orders, category: cat, windowMinutes: resolvedWindow });
+        // Same weekend-adjusted baseline the detector compares against.
+        const { baseline } = calculateBaselineDemand({
+          orders,
+          category: cat,
+          windowMinutes: resolvedWindow,
+          weekendFactor: weekendFactors[cat] ?? 1,
+        });
 
         // A brand-new area/category has no baseline to divide by — calculateSurgePercentage
         // returns null, which would otherwise flatten to a misleading 0% even when there's
@@ -59,7 +68,7 @@ async function getAreaDemand({ areaId, category, windowMinutes, ownerId } = {}) 
         return {
           areaId: area._id.toString(),
           category: cat,
-          baselineDemand: baseline ?? 0,
+          baselineDemand: baseline === null ? 0 : Math.round(baseline * 10) / 10,
           currentDemand,
           surgePercentage,
         };

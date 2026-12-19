@@ -1,0 +1,33 @@
+{
+ "allRows": {
+  "n": 2355,
+  "acc": 0.7079609011551932
+ },
+ "oldStores": {
+  "n": 399,
+  "stores": 5,
+  "unitsShare": 0.06424128378025194,
+  "errorShare": 0.2403794522999821,
+  "acc": -0.09275834011391382
+ },
+ "afterLastOrder": {
+  "n": 33,
+  "error": 88.0
+ },
+ "demoStores": {
+  "n": 1956,
+  "acc": 0.7629315160317283,
+  "accBeforeLastOrder": 0.7665065355826165,
+  "oracleOnModelHours": 0.7295361718793711,
+  "v9OnModelHours": 0.7675823868404856
+ },
+ "offsetMinutes": 44.4,
+ "aligned": {
+  "n": 1944,
+  "oracle": 0.9150138504155124,
+  "normalLevel": 0.9123545706371191,
+  "sameHourMedian": 0.9058725761772853,
+  "lastHour": 0.8121883656509695,
+  "v9Lab": 0.9165096952908587
+ }
+}
