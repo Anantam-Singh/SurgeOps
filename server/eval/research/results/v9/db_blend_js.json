@@ -1,0 +1,14 @@
+{
+ "chosen": {
+  "gbm": 0.2,
+  "glm": 0.7,
+  "profile": 0.1,
+  "chosenOn": 793
+ },
+ "heldOutErrors": {
+  "50/50": 1711,
+  "chosen": 1701,
+  "normal level only": 2076
+ },
+ "heldOutUnits": 7605
+}
