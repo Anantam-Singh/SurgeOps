@@ -28,9 +28,10 @@ class OfflineProvider extends AIProvider {
         ? ` driven mainly by ${formatDrivers(mlForecast.topDrivers)}`
         : "";
       sentences.push(
-        `The demand forecast model predicts ${mlForecast.predictedDemandNextWindow} units of ${category} demand in ${area} over the next window${driverText}, at ${Math.round(
+        // confidence = the model's chance of a hit (within ±20% or ±2 units).
+        `The demand forecast model predicts ${mlForecast.predictedDemandNextWindow} units of ${category} demand in ${area} over the next window${driverText}, with ${Math.round(
           (mlForecast.confidence ?? 0) * 100
-        )}% model confidence.`
+        )}% confidence the actual lands within ±20% or 2 units of that.`
       );
     } else {
       sentences.push(`${capitalize(category)} demand in ${area} has crossed the surge threshold for this window.`);
