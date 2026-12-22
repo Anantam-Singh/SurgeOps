@@ -23,11 +23,11 @@ a beginner-friendly walkthrough of every component, with interview-style Q&A for
 
 | Layer | Where | What it does |
 |---|---|---|
-| Auth | `server/src/modules/auth`, `users` | Google/GitHub OAuth + passwordless email identity; JWT sessions; every account's data is fully isolated |
+| Auth | `server/src/modules/auth`, `users` | Google/GitHub OAuth + email and password sign-in; JWT sessions; every account's data is fully isolated |
 | Areas | `server/src/modules/areas` | Per-account fulfillment centers with geo, capacity, per-category stock |
 | Orders | `server/src/modules/orders` | Immutable order event stream; server-side pricing from the shared catalog |
-| Surge detection | `server/src/engine/detectors`, `engine/velocity.js` | Rule-based: current-window demand vs. 5-day median baseline per area × category |
-| ML forecasting | `server/src/engine/ml` | Random-forest regression (pure JS) trained on order history; predicts next-window demand with confidence + feature importance |
+| Surge detection | `server/src/engine/detectors`, `engine/velocity.js` | Rule-based: current-window demand vs. 5-day same-hour median per area × category, adjusted for each store's weekend-vs-weekday pattern; alerts when it is ≥ the threshold (default +50%) **and** statistically significant (z ≥ 2.5 for the last hour, or for the last two hours together), so random variation at quiet stores doesn't alert |
+| ML forecasting | `server/src/engine/ml` | Gradient boosting + Poisson GLM ensemble (pure JS, no ML dependencies) trained on 14 days of order history; predicts next-hour demand with a calibrated confidence + feature importance. Each store's normal demand, its weekend lift and the hourly pattern all stores share are estimated with surge hours and festivals taken out, the boosters learn each hour as a multiple of that normal level (so small and big stores share what they learn) and see how each of the last three hours ran against it, each training run picks the calm-hour blend that best forecast its latest 48 hours, and a surge-tuned booster takes over while a surge runs. Why this model: `docs/ML_Model_Decision_Log.pdf` |
 | Recommendations | `server/src/modules/recommendations`, `engine/recommender` | Best-source transfer matching (surplus, distance, perishability) sized by the ML forecast; accepting one moves real stock |
 | AI reasoning | `server/src/ai` | Gemini / OpenAI / deterministic offline provider — every recommendation always gets a grounded explanation |
 | Enrichment | `server/src/engine/enrichers` | Weather + festival demand multipliers, cron-scheduled recalibration |
@@ -37,7 +37,7 @@ a beginner-friendly walkthrough of every component, with interview-style Q&A for
 
 1. An order is posted (`POST /api/orders`) → priced server-side, persisted.
 2. An `order.created` hook runs surge detection for that order's categories.
-3. If demand crosses the configured threshold vs. baseline, a `SurgeAlert` opens (and stale alerts auto-resolve when demand subsides).
+3. If demand crosses the configured threshold vs. baseline and is significantly above normal (`defaults.minZScore` in the config, default 2.5; a rise sustained over two windows also counts), a `SurgeAlert` opens (and stale alerts auto-resolve when demand subsides).
 4. A `surge.detected` hook auto-generates a recommendation: snapshot deficit vs. ML-predicted next-window demand → best transfer source → AI rationale.
 5. Accepting a recommendation (`PATCH /api/recommendations/:id/status`) atomically shifts capacity **and** category stock between the two stores.
 
@@ -51,6 +51,7 @@ cd server
 cp .env.example .env        # then fill in MONGO_URI (and optionally OAuth keys — see below)
 npm install
 npm run seed:reset          # demo data: 3 areas, 6 products, 5 days of order history
+npm run demo:data           # optional, before a demo: 6 stores, 15 days of history and live surges
 npm run dev                 # http://localhost:5000
 
 # 2. Frontend (separate terminal)
@@ -136,8 +137,8 @@ GET   /api/ml/status                model state   POST /api/ml/train  manual ret
   ```
 - The ML model trains globally across accounts (patterns only — no account's raw numbers are exposed to another).
 - The product catalog is shared across accounts (reads public, mutations require auth).
-- ML training runs in a worker thread (`engine/ml/trainingWorker.js`), off the main event loop, and is capped (~700 sampled rows, 60 trees) so a retrain never blocks incoming requests.
-- **Time windows differ by purpose, by design:** the dashboard's orders table shows only the last ~2 days (recent activity), while surge detection compares against a ~5-day baseline (`surge.service.js` `BASELINE_LOOKBACK_DAYS`) and ML training looks back ~5 days (`demandForecastModel.js` `TRAIN_LOOKBACK_DAYS`). So orders older than 2 days are still used by detection/ML even though they don't appear in the table — "not in the table" does not mean "not in the system". Data older than all three windows is inert until refreshed.
+- ML training runs in a worker thread (`engine/ml/trainingWorker.js`), off the main event loop, so a retrain (a few seconds) never blocks incoming requests. It uses every training row up to a 20,000-row safety cap.
+- **Time windows differ by purpose, by design:** surge detection compares against a ~5-day baseline (`surge.service.js` `BASELINE_LOOKBACK_DAYS`), its weekend adjustment reads the last 14 days (`velocity.js` `WEEKEND_PROFILE_DAYS`) and ML training looks back ~14 days, recent days weighted more (`demandForecastModel.js` `TRAIN_LOOKBACK_DAYS`). Data older than all three windows is inert until refreshed.
 
 ## License
 
