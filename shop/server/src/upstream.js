@@ -60,4 +60,11 @@ async function getSurges() {
   return cache;
 }
 
-module.exports = { inventory, getSurges, ShopError };
+/** On free hosting the other two apps fall asleep. Waking them while this one starts saves shoppers the wait. */
+function wakeOthers() {
+  for (const base of [INVENTORY_API_URL, SURGEOPS_API_URL]) {
+    call(base, "/api/health", { timeout: 90000 }).catch(() => {}); // shoppers see a message if it stays away
+  }
+}
+
+module.exports = { inventory, getSurges, wakeOthers, ShopError };

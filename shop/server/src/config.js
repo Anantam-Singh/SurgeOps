@@ -1,6 +1,7 @@
 require("dotenv").config({ quiet: true });
 
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3200";
+// Render tells an app its own address.
+const CLIENT_URL = process.env.CLIENT_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3200";
 const onThisComputer = URL.canParse(CLIENT_URL) && ["localhost", "127.0.0.1"].includes(new URL(CLIENT_URL).hostname);
 
 module.exports = {

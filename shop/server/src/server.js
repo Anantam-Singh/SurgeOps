@@ -7,6 +7,8 @@ if (!INTEGRATION_KEY) {
 const provider = require("./provider");
 const practice = require("./practicePayments");
 const { startSweep } = require("./payments");
+const { wakeOthers } = require("./upstream");
+wakeOthers();
 
 require("./app").listen(PORT, (err) => {
   if (err) {
