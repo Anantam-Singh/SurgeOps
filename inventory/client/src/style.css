@@ -108,6 +108,8 @@ main > * { min-width: 0; }
 .picks small { font-size: 14px; }
 .ticked { opacity: 0.5; text-decoration: line-through; }
 .pay { font-weight: 600; }
+.due { font-size: 16px; }
+.due.late { color: var(--low); font-weight: 600; }
 address { display: grid; gap: 4px; font-style: normal; }
 .phone-only { display: none; }
 .past, .changes { border-radius: 14px; background: var(--card); }

@@ -9,10 +9,22 @@ const COLUMNS = [
 ];
 const mapLink = ([lng, lat]) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
 
+const clock = (at) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+
+/** The time the shopper was given. Red once it has passed. */
+function Due({ order }) {
+  if (!order.etaMinutes || order.stage === "delivered") return null;
+  const due = new Date(order.placedAt).getTime() + order.etaMinutes * 60 * 1000;
+  return <p className={Date.now() > due ? "due late" : "due"}>{Date.now() > due ? "Late, was due" : "Due"} {clock(due)}</p>;
+}
+
 function money({ payment, stage, total }) {
   if (payment?.refund) return payment.refund === "sent" ? `${rupees(total)} refunded` : `${rupees(total)} refund on its way`;
   if (stage === "cancelled") return "Nothing to pay";
-  if (payment?.method === "online") return `${rupees(total)} already paid`;
+  if (payment?.method === "online") {
+    const way = { upi: " with UPI", card: " by card", netbanking: " by netbanking", wallet: " with a wallet" }[payment.paidWith] ?? "";
+    return `${rupees(total)} already paid${way}${payment.providerOrderId?.startsWith("practice_") ? " (practice)" : ""}`;
+  }
   return stage === "delivered" ? `${rupees(total)} in cash` : `Collect ${rupees(total)} in cash`;
 }
 
@@ -25,13 +37,14 @@ function OrderCard({ order, column, packs, storeName, onMove, busy }) {
     <li className="order">
       <div className="order-top"><strong>{customer.name}</strong><time>{when(order.placedAt)}</time></div>
       {storeName && <small>{storeName}</small>}
+      <Due order={order} />
       <ul className="picks">
         {order.items.map((i) => {
           const row = <><span className="thumb"><PackArt pack={packs.get(i.sku)} /></span><b>{i.qty}</b><span>{i.name}<small>{i.size}</small></span></>;
           return <li key={i.sku}>{packing ? <label className={ticked.includes(i.sku) ? "ticked" : ""}><input type="checkbox" checked={ticked.includes(i.sku)} onChange={() => toggle(i.sku)} />{row}</label> : <div>{row}</div>}</li>;
         })}
       </ul>
-      <p className="pay">{money(order)}</p>
+      <p className="pay">{money(order)}{order.tip > 0 && <small>{rupees(order.tip)} of it is the rider's tip</small>}</p>
       <address>
         {customer.address}
         {order.note && <strong>{order.note}</strong>}
@@ -83,7 +96,7 @@ export default function Orders({ store, board, onMoved }) {
             {orders.map((o) => (
               <li key={o._id}>
                 <strong className={o.stage === "cancelled" ? "bad" : ""}>{o.stage === "cancelled" ? "Cancelled" : "Delivered"}</strong>
-                <span>{o.customer.name}<small>{o.items.map((i) => `${i.qty} ${i.name}`).join(", ")}</small></span>
+                <span>{o.customer.name}<small>{o.items.map((i) => `${i.qty} ${i.name}`).join(", ")}</small>{o.feedback && <small className={o.feedback.rating <= 2 ? "bad" : ""}>Rated {o.feedback.rating} out of 5{o.feedback.comment && `: ${o.feedback.comment}`}</small>}</span>
                 <span className="n">{money(o)}<small>{when(o.placedAt)}{nameOf(o.storeId) && `, ${nameOf(o.storeId)}`}</small></span>
               </li>
             ))}

@@ -60,7 +60,18 @@ async function cancelByShopper(id) {
   throw new AppError("TOO_LATE", "This order is already being packed, so it can't be cancelled.", 409);
 }
 
+/** The shopper's rating of a delivered order. A later one replaces it. */
+async function giveFeedback(id, { rating, comment = "" }) {
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw badRequest("Choose 1 to 5 stars.");
+  if (typeof comment !== "string" || comment.length > 300) throw badRequest("The comment is too long.");
+  const feedback = { rating, comment: comment.trim(), at: new Date() };
+  const order = await Order.findOneAndUpdate({ _id: id, stage: "delivered" }, { $set: { feedback } }, { returnDocument: "after" });
+  if (order) return order;
+  if (!(await Order.exists({ _id: id }))) throw notFound("Order not found.");
+  throw new AppError("TOO_EARLY", "You can rate an order once it has arrived.", 409);
+}
+
 const refundsDue = () => Order.find({ "payment.refund": "due" }).limit(100);
 const refundSent = (id) => Order.findOneAndUpdate({ _id: id, "payment.refund": "due" }, { $set: { "payment.refund": "sent" } });
 
-module.exports = { NEXT, advance, restock, cancelByShopper, refundsDue, refundSent };
+module.exports = { NEXT, advance, restock, cancelByShopper, giveFeedback, refundsDue, refundSent };

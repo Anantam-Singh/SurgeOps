@@ -16,13 +16,16 @@ const publicOrder = (o) => ({
   storeId: o.storeId.toString(),
   customer: { id: o.customer.id, name: o.customer.name },
   status: o.status,
-  payment: { method: o.payment?.method ?? "cash", providerOrderId: o.payment?.providerOrderId ?? null, paymentId: o.payment?.paymentId ?? null, refund: o.payment?.refund ?? null },
+  payment: { method: o.payment?.method ?? "cash", providerOrderId: o.payment?.providerOrderId ?? null, paymentId: o.payment?.paymentId ?? null, paidWith: o.payment?.paidWith ?? null, refund: o.payment?.refund ?? null },
   stage: o.stage,
   stageTimes: o.stageTimes,
   address: o.customer.address,
   location: o.customer.location ?? null,
   note: o.note,
   coupon: { code: o.coupon?.code ?? null, discount: o.coupon?.discount ?? 0 },
+  tip: o.tip ?? 0,
+  etaMinutes: o.etaMinutes ?? null,
+  feedback: o.feedback ?? null,
   items: o.items,
   total: o.total,
   placedAt: o.placedAt,
@@ -81,6 +84,7 @@ router.post("/orders/:id/payment/:step", async (req, res) => {
 });
 
 router.post("/orders/:id/cancel", async (req, res) => ok(res, publicOrder(await fulfilment.cancelByShopper(req.params.id))));
+router.post("/orders/:id/feedback", async (req, res) => ok(res, publicOrder(await fulfilment.giveFeedback(req.params.id, req.body ?? {}))));
 router.get("/refunds", async (req, res) => ok(res, (await fulfilment.refundsDue()).map(publicOrder)));
 router.post("/orders/:id/refunded", async (req, res) => ok(res, Boolean(await fulfilment.refundSent(req.params.id))));
 

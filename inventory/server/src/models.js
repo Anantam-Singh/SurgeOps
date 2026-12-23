@@ -81,7 +81,7 @@ const orderSchema = new Schema({
       unitPrice: Number, // price actually charged
     },
   ],
-  total: { type: Number, required: true }, // after the coupon
+  total: { type: Number, required: true }, // after the coupon, with the tip
   // reserving         stock is being taken; lasts a moment
   // awaiting_payment  stock is held while the shopper pays online
   // capturing         the bank approved the payment and it is being collected
@@ -92,6 +92,7 @@ const orderSchema = new Schema({
     method: { type: String, enum: ["cash", "online"], default: "cash" },
     providerOrderId: { type: String, default: null }, // Razorpay's order_...
     paymentId: { type: String, default: null }, // Razorpay's pay_...
+    paidWith: { type: String, trim: true, maxlength: 20, default: null }, // upi, card, netbanking, wallet...
     refund: { type: String, enum: [null, "due", "sent"], default: null },
   },
   // Where a placed order is. Store staff move it on from the Orders screen.
@@ -99,6 +100,9 @@ const orderSchema = new Schema({
   stageTimes: { type: Map, of: Date, default: {} },
   note: { type: String, trim: true, maxlength: 120, default: "" }, // for the delivery
   coupon: { code: { type: String, default: null }, discount: { type: Number, default: 0, min: 0 } },
+  tip: { type: Number, default: 0, min: 0, max: 500 }, // for the rider, part of the total
+  etaMinutes: { type: Number, default: null, min: 1, max: 240 }, // what the shopper was told, counted from placedAt
+  feedback: { type: new Schema({ rating: { type: Number, min: 1, max: 5, required: true }, comment: { type: String, trim: true, maxlength: 300, default: "" }, at: Date }, { _id: false }), default: null },
   placedAt: { type: Date, default: Date.now, index: -1 },
   // Delivery to SurgeOps. Kept on the order so nothing is lost if SurgeOps is down.
   sync: {

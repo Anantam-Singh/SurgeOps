@@ -38,9 +38,10 @@ const claim = (id) => move(id, OPEN, { status: "capturing" });
 const unclaim = (id) => move(id, ["capturing"], { status: "awaiting_payment" });
 
 /** The money is in: from here on it is a sale like any other. */
-async function paid(id, { paymentId }) {
+async function paid(id, { paymentId, paidWith = null }) {
   if (typeof paymentId !== "string" || !paymentId) throw badRequest("paymentId is required.");
-  const order = await move(id, OPEN, { status: "placed", placedAt: new Date(), "payment.paymentId": paymentId });
+  if (paidWith !== null && !/^[a-z_]{1,20}$/.test(paidWith)) throw badRequest("paidWith is invalid.");
+  const order = await move(id, OPEN, { status: "placed", placedAt: new Date(), "payment.paymentId": paymentId, "payment.paidWith": paidWith });
   stock.changed();
   return order;
 }

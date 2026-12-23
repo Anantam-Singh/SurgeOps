@@ -24,7 +24,7 @@ function mergeLines(items) {
  * retried request return the original order instead of selling twice. An order
  * paid online only holds the stock until payments.js marks it paid or cancels it.
  */
-async function placeOrder({ idempotencyKey, storeId, customer, items, paymentMethod = "cash", note = "", coupon = null }) {
+async function placeOrder({ idempotencyKey, storeId, customer, items, paymentMethod = "cash", note = "", coupon = null, tip = 0, etaMinutes = null }) {
   if (typeof idempotencyKey !== "string" || idempotencyKey.length < 8) throw badRequest("idempotencyKey is required.");
 
   if (!["cash", "online"].includes(paymentMethod)) throw badRequest("Choose how to pay.");
@@ -49,6 +49,9 @@ async function placeOrder({ idempotencyKey, storeId, customer, items, paymentMet
   const discount = Number(coupon?.discount ?? 0);
   if (!(discount >= 0 && discount < itemsTotal)) throw badRequest("The discount is out of range.");
 
+  if (!(Number.isInteger(tip) && tip >= 0 && tip <= 500)) throw badRequest("The tip is out of range.");
+  if (etaMinutes !== null && !(Number.isInteger(etaMinutes) && etaMinutes >= 1 && etaMinutes <= 240)) throw badRequest("The delivery time is out of range.");
+
   let order;
   try {
     order = await Order.create({
@@ -59,7 +62,9 @@ async function placeOrder({ idempotencyKey, storeId, customer, items, paymentMet
       payment: { method: paymentMethod },
       note,
       coupon: { code: coupon?.code ?? null, discount },
-      total: itemsTotal - discount,
+      tip,
+      etaMinutes,
+      total: itemsTotal - discount + tip,
     });
   } catch (err) {
     // The same request arrived twice at once, and the other one got here first.

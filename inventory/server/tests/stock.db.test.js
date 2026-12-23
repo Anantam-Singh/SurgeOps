@@ -7,7 +7,7 @@ const { seed } = require("../src/seed");
 const { placeOrder } = require("../src/orders");
 const { transfer } = require("../src/transfers");
 const { steps, findOpen } = require("../src/payments");
-const { advance, cancelByShopper, refundsDue, refundSent } = require("../src/fulfilment");
+const { advance, cancelByShopper, giveFeedback, refundsDue, refundSent } = require("../src/fulfilment");
 const { adjust, createProduct, receiveMany } = require("../src/stock");
 
 const HOST = process.env.TEST_MONGO_HOST || "mongodb://127.0.0.1:27017";
@@ -103,6 +103,13 @@ test("stock, orders and transfers", async (t) => {
     await assert.rejects(buy([{ sku: "BVG-COLA-500", qty: 1, unitPrice: -5 }]), { code: "VALIDATION_ERROR" });
   });
 
+  await t.test("a tip is added to the total", async () => {
+    const tipped = (tip) => placeOrder({ idempotencyKey: nextKey(), storeId, customer, items: [{ sku: "BVG-COLA-500", qty: 1 }], tip, etaMinutes: 12 });
+    const order = await tipped(20);
+    assert.deepEqual([order.total, order.tip, order.etaMinutes], [order.items[0].unitPrice + 20, 20, 12]);
+    for (const bad of [-5, 0.5, 501, "20"]) await assert.rejects(tipped(bad), { code: "VALIDATION_ERROR" });
+  });
+
   const holdForPayment = (sku, qty) =>
     placeOrder({ idempotencyKey: nextKey(), storeId, customer, items: [{ sku, qty }], paymentMethod: "online" });
 
@@ -115,7 +122,8 @@ test("stock, orders and transfers", async (t) => {
     assert.equal((await steps.attach(order._id, { providerOrderId: "order_2" })).payment.providerOrderId, "order_1");
     await steps.claim(order._id);
     await assert.rejects(steps.cancel(order._id), { code: "WRONG_STATE" });
-    assert.equal((await steps.paid(order._id, { paymentId: "pay_1" })).status, "placed");
+    await assert.rejects(steps.paid(order._id, { paymentId: "pay_1", paidWith: { $gt: "" } }), { code: "VALIDATION_ERROR" });
+    assert.equal((await steps.paid(order._id, { paymentId: "pay_1", paidWith: "upi" })).payment.paidWith, "upi");
     assert.equal((await steps.paid(order._id, { paymentId: "pay_1" })).status, "placed");
     assert.equal(await level("SNK-CHOC-50"), before - 2);
   });
@@ -138,6 +146,9 @@ test("stock, orders and transfers", async (t) => {
     await advance(order._id, "on_the_way");
     const done = await advance(order._id, "delivered");
     assert.equal(done.stage, "delivered");
+    await assert.rejects(giveFeedback(order._id, { rating: 6 }), { code: "VALIDATION_ERROR" });
+    assert.equal((await giveFeedback(order._id, { rating: 5, comment: " Fast " })).feedback.comment, "Fast");
+    await assert.rejects(giveFeedback((await buy([{ sku: "BVG-LIME-500", qty: 1 }]))._id, { rating: 5 }), { code: "TOO_EARLY" });
     assert.ok(done.stageTimes.get("packing") <= done.stageTimes.get("delivered"));
   });
 
