@@ -1,0 +1,30 @@
+day's sales against forecast (1 = as forecast); columns: days before the occasion
+ to                   3     2     1     0    -1
+occ                                           
+Christmas         1.35  1.35  0.87  0.00  0.97
+Easter            1.07  1.36  1.11  0.76  0.79
+Halloween         1.14  0.84  0.91  0.94  1.05
+Independence Day  1.21  0.96  1.21  1.57  0.94
+Labor Day         1.26  1.13  0.96  1.24  1.29
+Memorial Day      1.32  1.21  0.99  1.05  0.93
+Super Bowl        1.18  1.36  1.28  1.06  0.86
+Thanksgiving      1.36  1.45  1.59  0.52  0.67
+Valentine's Day   0.79  1.13  0.90  0.79  1.13
+
+Super Bowl by category
+ to             3     2     1     0
+beverages   1.18  1.38  1.42  1.11
+snacks      1.39  1.67  1.31  1.29
+essentials  1.07  1.17  1.23  0.93
+produce     1.24  1.31  1.14  1.00
+household   0.90  1.38  0.99  0.82
+
+using the other occasions' effect
+to             prior 500   accuracy 0.7304 -> 0.7268; better on 5 of 9 occasions
+to             prior 3000  accuracy 0.7304 -> 0.7290; better on 5 of 9 occasions
+to+cat         prior 500   accuracy 0.7304 -> 0.7339; better on 5 of 9 occasions
+to+cat         prior 3000  accuracy 0.7304 -> 0.7394; better on 5 of 9 occasions
+kind+to        prior 500   accuracy 0.7304 -> 0.7257; better on 4 of 9 occasions
+kind+to        prior 3000  accuracy 0.7304 -> 0.7349; better on 5 of 9 occasions
+kind+to+cat    prior 500   accuracy 0.7304 -> 0.7379; better on 5 of 9 occasions
+kind+to+cat    prior 3000  accuracy 0.7304 -> 0.7422; better on 5 of 9 occasions

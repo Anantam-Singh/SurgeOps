@@ -11,6 +11,137 @@ The app itself needs none of this: production is plain JavaScript. The experimen
 - **Tune on practice worlds, report on an unseen one.** Every choice was made on synthetic seeds 1–5. Seed 42, the official `npm run eval` benchmark, was used only for the final check.
 - **Real orders as a second judge (round 2).** `dbsnap.js` takes one read-only snapshot of your MongoDB orders and `dbcheck.js` scores every variant on it with the clock frozen, so variants are compared on identical data.
 
+## Rounds 8 and 9 (v12): more data, more inputs, other shops
+
+**The data.** [FreshRetailNet-50K](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K) (Dingdong-Inc, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [paper](https://arxiv.org/abs/2505.16319)): hourly sales of 898 quick-delivery stores in 18 Chinese cities, March to July 2024, with discounts, campaigns, days off, weather and out-of-stock hours. It was the closest open match to a Blinkit-style shop we found; no open Indian order data turned up. 216 stores in 15 cities were grouped into 36 networks of six. The products are fresh food in unnamed categories. The second source is a whole year of the US baskets from round 7.
+
+**1. Which inputs help the next hour?** Change in error; negative is better.
+
+| Added input | Learned from a network's own two weeks | Learned from other cities, whole-day effect |
+|---|---|---|
+| Days off, holidays | +0.28% | +0.21% |
+| Day of the month, payday | +0.73% | +0.13% |
+| Weather | +0.65% | +0.37% |
+| Discounts | +0.26% | +0.50% (with campaigns) |
+| Campaigns | +0.16% | |
+| Which store | +0.03% | |
+| Days off, weather and prices together | not finished | −0.03% |
+
+None earned a place. In the US year, discounts (−0.02% and −0.18% in the two halves), coupons, paydays and the days to an occasion made no reliable difference either. The hour, the weekday and recent sales already carry most of it.
+
+**2. A model taught on other shops.** What does carry over is how shops behave in general. Forecasting whole days, trained on 36 Chinese networks and US sales up to 27 August 2017. "China" is cities *and* weeks the model never saw. Accuracy per store and category, one and two days ahead:
+
+| Model | China | US autumn | US September to December |
+|---|---|---|---|
+| The app until now | 82.8% | 84.4% | 77.7% |
+| **Boosting, absolute, smaller** (shipped) | 84.1% | 85.2% | 78.3% |
+| Boosting + extra trees | 84.3% | 84.9% | 78.3% |
+| Boosting, absolute (LightGBM) | 84.2% | 85.1% | 78.3% |
+| Boosting (scikit-learn) | 84.1% | 84.9% | 78.4% |
+| Boosting, absolute, larger | 84.0% | 84.8% | 78.3% |
+| Boosting, squared (LightGBM) | 84.3% | 84.7% | 78.1% |
+| Extra trees | 84.3% | 84.7% | 78.1% |
+| Boosting + neural network | 84.3% | 85.0% | 77.8% |
+| Random forest | 84.1% | 84.8% | 77.8% |
+| Boosting, only China | 84.2% | 84.8% | 77.5% |
+| Huber regression | 84.2% | 84.1% | 77.8% |
+| Boosting, only US | 82.8% | 84.6% | 78.4% |
+| Neural network | 84.0% | 84.5% | 76.6% |
+| Ridge | 83.8% | 83.6% | 77.2% |
+
+The small booster was picked because it is level with the best and simple enough to ship. The three columns were also used to choose it, so expect slightly less in use. Weather, discounts, days off and the day of the month were tried here too, without a reliable gain. Mixing it with the old formula was worse on all three (`mix.py`). It expects real, uneven sales: a shop selling exactly the same every day would be forecast up to 14% too high at weekends.
+
+**3. The next hour** (`hourly.py`). A pair of boosters taught the same way, averaged half and half with the network's own: error −0.96% on China's unseen cities and weeks (33 of 36 networks better), −0.10%, −0.39% and −0.27% on US spring, summer and autumn. Built into the live JavaScript:
+
+| | v11 | v12 |
+|---|---|---|
+| US autumn accuracy | 51.15% | 51.24% |
+| US autumn error in busy hours | 11.96 | 11.81 |
+| Generated benchmark, seeds 42, 1, 2: accuracy | 72.6, 73.1, 73.2% | 72.8, 73.4, 73.6% |
+| R² | 0.780, 0.817, 0.741 | 0.789, 0.820, 0.773 |
+| Forecasts within 20% or 2 units | 67.9, 66.8, 69.4% | 67.7, 66.7, 69.1% |
+| Early surge warning (F1) | 57.3, 55.7, 57.5% | 55.1, 55.1, 56.2% |
+
+The early warnings got worse on generated sales and slightly better on real ones, which counted for more. "Busy" here means at least 1.5 times normal and 5 units more, a different cut from round 7's.
+
+**4. After a rush** (`jumps.py`, `floor.py`, `shoppers.py`). Trying the live app showed a gap: just after 24 shoppers bought 55 units at night, the next hour was forecast at 1. The trees learn multiples of normal, and at night normal is near zero. In the quick-delivery stores, 60% or more of a jump of 10 units or more in a quiet hour carried into the next one, about twice what was forecast. In US supermarkets only about 5 to 10% did, because there it is usually one big basket. So after an hour with 10 or more separate shoppers and at least 4 times normal sales, the forecast is now at least normal plus half the jump. That applied to 2 of 13,500 US forecasts. The Chinese data has no shopper counts, so there only a version by units could be tested: it cut the error in the hours it touched by about 20%. The table above includes it.
+
+**5. Occasions** (`occasions.py`). Around nine US occasions in 2017, sales ran up to 59% over forecast in the three days before. Guessing each occasion's effect from the other eight raised accuracy near them from 73.0% to 74.2%, but helped on only 5 of the 9, and it was the best of eight variants. So the daily forecast uses these effects pulled strongly towards "no change", as a starting estimate (`data/occasion-effects.json`), and says so on screen. They come from US shops. How far they fit Diwali or a cricket match can only be learned from real orders on those days.
+
+```
+python r8/year.py ...; python r9/build.py ...          # see the top of each file
+node r9/rows.js ...; python r9/inputs.py <r9> local    # inputs, each network on its own
+python r9/stack.py <r9> local; python r9/stack.py <r9> correct
+python r9/daily.py <r9>; python r9/outside.py <r9> <r8> <r7>; python r9/models.py <r9> <r8> <r7>; python r9/mix.py <r9> <r8> <r7>
+python r9/jumps.py <r9> <rows.csv>; python r9/floor.py <r9> <rows.csv>; python r9/shoppers.py <r7> <rows.csv>
+python r9/hourly.py <r9> <r7 rows>; python r9/occasions.py <r9> <r8>
+python r9/train_shared.py <r9> <r8> <r7> <r7 rows>      # writes src/engine/ml/shared-models.json
+```
+
+## Round 7 (v11): real supermarket baskets
+
+Rounds 1 to 6 judged models on generated sales. This round uses real ones (`server/data/grocery-history`), three weeks each from spring, summer and autumn 2017. For each of the last seven days of a season, a model trains on everything before midnight and forecasts that day hour by hour: about 58,000 training rows and 4,500 forecasts a season. Choices were made on spring and summer. Autumn only confirmed the final one.
+
+**1. 28 models with v10's inputs** (`r7/bench.py`). Error is units per hour; busy hours are those well above normal.
+
+| Model | Family | Accuracy | Error | Busy hours | Autumn accuracy | Autumn error | Autumn busy |
+|---|---|---|---|---|---|---|---|
+| Boosting, absolute loss, multiples | Boosting | 51.9% | 4.26 | 15.05 | 50.9% | 3.93 | 13.78 |
+| LightGBM, absolute loss | Boosting | 51.8% | 4.27 | 15.13 | 50.8% | 3.94 | 13.98 |
+| GLM + absolute boosting | Ensemble | 51.6% | 4.28 | 14.46 | 50.6% | 3.95 | 13.42 |
+| Normal level | No learning | 51.6% | 4.28 | 15.23 | 50.7% | 3.95 | 13.90 |
+| Boosting, absolute loss | Boosting | 51.6% | 4.28 | 15.26 | 50.8% | 3.94 | 14.14 |
+| **v10, the live model then** | Ensemble | 51.6% | 4.29 | 14.40 | 50.8% | 3.94 | 13.24 |
+| GLM + extra trees + absolute boosting | Ensemble | 51.5% | 4.30 | 14.17 | 50.6% | 3.95 | 13.04 |
+| Extra trees, multiples | Bagging | 51.4% | 4.30 | 13.51 | 49.8% | 4.02 | 12.29 |
+| GLM + normal level | Ensemble | 51.3% | 4.31 | 14.44 | 50.1% | 3.99 | 13.28 |
+| Boosting, Poisson loss, multiples | Boosting | 51.1% | 4.33 | 13.64 | 50.1% | 4.00 | 12.48 |
+| Support vector regression | Kernel | 51.1% | 4.33 | 15.06 | 49.6% | 4.04 | 13.71 |
+| Boosting, Poisson loss | Boosting | 50.9% | 4.35 | 13.52 | 49.5% | 4.04 | 12.44 |
+| Random forest, multiples | Bagging | 50.8% | 4.36 | 13.51 | 49.6% | 4.04 | 12.31 |
+| GLM + extra trees | Ensemble | 50.7% | 4.36 | 13.61 | 49.5% | 4.04 | 12.54 |
+| Extra trees | Bagging | 50.6% | 4.37 | 13.56 | 49.6% | 4.03 | 12.40 |
+| Neural network | Neural | 50.5% | 4.39 | 13.61 | 48.5% | 4.12 | 12.44 |
+| Boosting, squared loss | Boosting | 50.5% | 4.39 | 13.51 | 49.3% | 4.06 | 12.43 |
+| LightGBM, Poisson loss | Boosting | 50.3% | 4.40 | 13.66 | 49.4% | 4.05 | 12.56 |
+| Random forest | Bagging | 50.2% | 4.41 | 13.58 | 49.2% | 4.07 | 12.49 |
+| Ridge regression | Linear | 50.1% | 4.42 | 13.76 | 48.9% | 4.09 | 12.56 |
+| Classic gradient boosting | Boosting | 50.0% | 4.43 | 13.59 | 48.8% | 4.10 | 12.54 |
+| Poisson GLM | Linear | 50.0% | 4.43 | 13.64 | 48.8% | 4.10 | 12.66 |
+| k-nearest neighbours | Neighbours | 49.2% | 4.50 | 14.10 | 47.4% | 4.21 | 12.90 |
+| Neural network, multiples | Neural | 48.7% | 4.54 | 13.81 | 47.9% | 4.17 | 12.60 |
+| Decision tree | Tree | 47.3% | 4.67 | 13.70 | 46.2% | 4.31 | 12.83 |
+| 5-day same-hour median | No learning | 44.7% | 4.90 | 14.79 | 43.0% | 4.56 | 13.41 |
+| Same hour last week | No learning | 36.4% | 5.63 | 13.86 | 35.5% | 5.16 | 11.96 |
+| Last hour | No learning | 31.7% | 6.05 | 13.81 | 30.4% | 5.57 | 12.79 |
+
+The good models are within 2% of each other. Those that forecast the median have the lowest error but fall short in busy hours; those that forecast the mean are the other way round. None is clearly better than v10.
+
+**2. New inputs** (`r7/inputs.py`). This weekday against other days, and the same time last week, helped every model. How the whole store or the whole chain was doing in the last hours did not. The weekday inputs work as well from one store's own history as from all stores'.
+
+**3. Averaging the two boosters** (`r7/blend.py`), at all hours, beat v10's more complicated mix. Built into the live JavaScript and scored there:
+
+| | Spring and summer | | | Autumn | | |
+|---|---|---|---|---|---|---|
+| | Accuracy | Error | Busy hours | Accuracy | Error | Busy hours |
+| v10 | 51.6% | 4.286 | 14.40 | 50.8% | 3.937 | 13.24 |
+| **v11** | **52.0%** | **4.248** | **14.24** | **51.2%** | **3.911** | **12.95** |
+
+v11 had the lower error on 13 of 14 days, then on 6 of 7 in autumn. The gain is small, about 1%: an hour in one store is mostly chance. Real sales are also much harder than the generated ones, where v10 scored 73.0% and v11 scores 72.6%, so v11 gives up a little there.
+
+Not counted in v11's favour: the share of forecasts within 20% or 2 units went from 58.3% to 57.7% in autumn, and from 55.5% to 55.9% in spring and summer.
+
+```bash
+# The dataset files: see server/data/grocery-history/README.md. <dir> is any folder outside the repository.
+python ../../data/grocery-history/build_history.py products.rda transactions.rds 2017-02-27 <dir>/spring.csv.gz
+python ../../data/grocery-history/build_history.py products.rda transactions.rds 2017-05-29 <dir>/summer.csv.gz
+cp ../../data/grocery-history/orders.csv.gz <dir>/autumn.csv.gz
+node r7/rows.js <dir>/spring.csv.gz <dir>/spring.csv     # and summer, autumn; the live model's forecasts go in with the rows
+python r7/bench.py <dir>; python r7/inputs.py <dir>; python r7/blend.py <dir>; python r7/blend.py <dir> autumn
+```
+
+The tables above used v10's rows. To rebuild those, or to run the scripts of rounds 1 to 6 that need the Poisson GLM or `chooseCalmBlend`, check out commit `6ff303d`.
+
 ## Reproduce
 
 Requirements: Node 18+, and Python 3.10+ with `numpy pandas scipy scikit-learn joblib matplotlib reportlab`.

@@ -1,0 +1,15 @@
+local forecast alone          acc 0.6030  bias -0.189  error  +0.00%  holidays  +0.00%  heavy rain  +0.00%  discounts  +0.00%  better in 0/36 networks
+day totals -1.1%  nothing but the hour (l1)     acc 0.6009  bias -0.076  error  +0.54%  holidays  +0.31%  heavy rain  +0.15%  discounts  +0.19%  better in 0/36 networks
+day totals -4.2%  + days off and holidays (l1)  acc 0.6022  bias -0.076  error  +0.21%  holidays  +0.49%  heavy rain  +0.15%  discounts  -0.05%  better in 9/36 networks
+day totals -3.0%  + weather (l1)                acc 0.6016  bias -0.063  error  +0.37%  holidays  +0.16%  heavy rain  +0.59%  discounts  +0.06%  better in 6/36 networks
+day totals -2.1%  + discounts, campaigns (l1)   acc 0.6011  bias -0.069  error  +0.50%  holidays  +0.42%  heavy rain  +0.42%  discounts  +1.05%  better in 0/36 networks
+day totals -5.4%  + day of month (l1)           acc 0.6025  bias -0.069  error  +0.13%  holidays  -0.46%  heavy rain  +0.08%  discounts  -0.18%  better in 11/36 networks
+day totals -7.5%  + days off, weather, prices (l1)acc 0.6032  bias -0.060  error  -0.03%  holidays  -0.13%  heavy rain  +0.36%  discounts  +0.41%  better in 21/36 networks
+day totals -7.0%  all, as changes only (l1)     acc 0.6030  bias -0.063  error  +0.02%  holidays  -0.20%  heavy rain  +0.07%  discounts  +0.57%  better in 17/36 networks
+day totals -0.3%  nothing but the hour (l2)     acc 0.5989  bias +0.004  error  +1.05%  holidays  +0.57%  heavy rain  +0.37%  discounts  +0.44%  better in 0/36 networks
+day totals -2.8%  + days off and holidays (l2)  acc 0.5995  bias +0.006  error  +0.89%  holidays  +2.09%  heavy rain  +0.17%  discounts  +0.49%  better in 0/36 networks
+day totals -1.5%  + weather (l2)                acc 0.5988  bias +0.017  error  +1.06%  holidays  +1.06%  heavy rain  +1.34%  discounts  +0.45%  better in 0/36 networks
+day totals -0.0%  + discounts, campaigns (l2)   acc 0.5982  bias +0.011  error  +1.22%  holidays  +1.07%  heavy rain  +0.92%  discounts  +3.25%  better in 0/36 networks
+day totals -3.6%  + day of month (l2)           acc 0.6003  bias +0.005  error  +0.68%  holidays  -0.82%  heavy rain  +0.14%  discounts  +0.09%  better in 0/36 networks
+day totals -6.5%  + days off, weather, prices (l2)acc 0.6007  bias +0.017  error  +0.58%  holidays  +1.34%  heavy rain  +0.64%  discounts  +1.95%  better in 3/36 networks
+day totals -5.2%  all, as changes only (l2)     acc 0.6002  bias +0.019  error  +0.71%  holidays  +1.50%  heavy rain  +0.68%  discounts  +3.27%  better in 0/36 networks

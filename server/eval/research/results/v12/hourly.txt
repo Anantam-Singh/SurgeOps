@@ -1,0 +1,36 @@
+
+US spring, shared model taught on China and summer
+  0% shared  accuracy 0.5190  error +0.00%  better in 0/7
+  20% shared  accuracy 0.5195  error -0.11%  better in 5/7
+  30% shared  accuracy 0.5194  error -0.07%  better in 5/7
+  40% shared  accuracy 0.5191  error -0.02%  better in 4/7
+  50% shared  accuracy 0.5195  error -0.10%  better in 4/7
+  60% shared  accuracy 0.5187  error +0.06%  better in 4/7
+  100% shared  accuracy 0.5160  error +0.63%  better in 3/7
+
+US summer, shared model taught on China and spring
+  0% shared  accuracy 0.5216  error +0.00%  better in 0/7
+  20% shared  accuracy 0.5224  error -0.17%  better in 5/7
+  30% shared  accuracy 0.5227  error -0.24%  better in 7/7
+  40% shared  accuracy 0.5234  error -0.37%  better in 5/7
+  50% shared  accuracy 0.5235  error -0.39%  better in 4/7
+  60% shared  accuracy 0.5232  error -0.34%  better in 3/7
+  100% shared  accuracy 0.5207  error +0.19%  better in 3/7
+
+US autumn, shared model taught on China and spring and summer
+  0% shared  accuracy 0.5115  error +0.00%  better in 0/7
+  20% shared  accuracy 0.5122  error -0.14%  better in 2/7
+  30% shared  accuracy 0.5123  error -0.18%  better in 3/7
+  40% shared  accuracy 0.5123  error -0.18%  better in 2/7
+  50% shared  accuracy 0.5128  error -0.27%  better in 3/7
+  60% shared  accuracy 0.5122  error -0.15%  better in 2/7
+  100% shared  accuracy 0.5106  error +0.19%  better in 3/7
+
+China, unseen cities and weeks
+  0% shared  accuracy 0.6030  error +0.00%  better in 0/36
+  20% shared  accuracy 0.6055  error -0.63%  better in 35/36
+  30% shared  accuracy 0.6063  error -0.81%  better in 35/36
+  40% shared  accuracy 0.6067  error -0.93%  better in 35/36
+  50% shared  accuracy 0.6068  error -0.96%  better in 33/36
+  60% shared  accuracy 0.6066  error -0.90%  better in 33/36
+  100% shared  accuracy 0.6020  error +0.25%  better in 17/36

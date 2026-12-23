@@ -1,0 +1,16 @@
+                                   China, unseen  US autumn US Sep-Dec
+the app today                             0.8281     0.8435     0.7774
+Boosting, absolute, smaller               0.8411     0.8521     0.7830   11s
+Boosting + extra trees                    0.8432     0.8494     0.7826   40s
+Boosting, absolute (LightGBM)             0.8415     0.8506     0.7831   20s
+Boosting (scikit-learn)                   0.8414     0.8485     0.7841   17s
+Boosting, absolute, larger                0.8400     0.8483     0.7829   41s
+Boosting, squared (LightGBM)              0.8425     0.8473     0.7813   5s
+Extra trees                               0.8432     0.8470     0.7810   37s
+Boosting + neural network                 0.8432     0.8499     0.7776   63s
+Random forest                             0.8411     0.8478     0.7781   49s
+Boosting, only China                      0.8418     0.8483     0.7745   13s
+Huber regression                          0.8419     0.8411     0.7783   2s
+Boosting, only US                         0.8285     0.8458     0.7841   3s
+Neural network                            0.8398     0.8454     0.7658   68s
+Ridge                                     0.8382     0.8358     0.7720   0s

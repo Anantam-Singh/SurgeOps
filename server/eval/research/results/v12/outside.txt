@@ -1,0 +1,8 @@
+one year, 3 shops   1 ahead  same day last week 0.7130  app 0.7898  shared 0.7904  half and half 0.7930
+one year, 3 shops   2 ahead  same day last week 0.7130  app 0.7872  shared 0.7812  half and half 0.7870
+spring              1 ahead  same day last week 0.8217  app 0.8563  shared 0.8504  half and half 0.8546
+spring              2 ahead  same day last week 0.8247  app 0.8493  shared 0.8443  half and half 0.8488
+summer              1 ahead  same day last week 0.8255  app 0.8628  shared 0.8638  half and half 0.8674
+summer              2 ahead  same day last week 0.8162  app 0.8593  shared 0.8653  half and half 0.8661
+autumn              1 ahead  same day last week 0.8121  app 0.8445  shared 0.8514  half and half 0.8500
+autumn              2 ahead  same day last week 0.8082  app 0.8423  shared 0.8457  half and half 0.8465
