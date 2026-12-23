@@ -10,10 +10,10 @@ import { ShoppingCart, Activity, AlertTriangle, Brain, ArrowRightLeft, ChevronRi
 
 const PIPELINE = [
   { icon: ShoppingCart, title: "Orders", text: "Stores receive orders" },
-  { icon: Activity, title: "Compare", text: "Current demand vs. 5-day baseline" },
-  { icon: AlertTriangle, title: "Surge alert", text: "Raised when the spike passes the threshold" },
-  { icon: Brain, title: "ML forecast", text: "Predicts demand for the next window" },
-  { icon: ArrowRightLeft, title: "Transfer", text: "Suggests moving stock from a nearby store" },
+  { icon: Brain, title: "Surge model", text: "Tells a real surge from a busy hour" },
+  { icon: AlertTriangle, title: "Surge alert", text: "Raised once the model is sure enough" },
+  { icon: Activity, title: "Next 24 hours", text: "Works out which shelves will run empty" },
+  { icon: ArrowRightLeft, title: "Transfer", text: "Picks the store that can best spare the stock" },
 ];
 
 /** The whole app: one screen showing the surge-detection pipeline end to end. */
@@ -29,7 +29,7 @@ export const SurgeDetectionView = () => {
   const stats = [
     { label: "Stores monitored", value: areas.length },
     { label: "Open surge alerts", value: surgeAlerts.length, alert: surgeAlerts.length > 0 },
-    { label: "Pending transfers", value: recommendations.filter((r) => r.status === "suggested").length },
+    { label: "Shelves running short", value: recommendations.filter((r) => r.status === "suggested").length },
     { label: "ML model", value: mlStatus?.trained ? "Trained" : "Not trained" },
   ];
 

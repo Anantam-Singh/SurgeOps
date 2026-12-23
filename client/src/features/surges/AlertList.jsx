@@ -38,6 +38,11 @@ export const AlertList = () => {
                 <span className="text-[12px] text-slate-500">
                   <span className="num font-medium text-slate-800">+{Math.round(alert.surgePercentage)}%</span>{" "}
                   ({alert.currentDemand} vs {alert.baselineDemand} units in {alert.windowMinutes} min) ·{" "}
+                  {Number.isFinite(alert.metadata?.chance) && (
+                    <span title="How sure the trained model is that this is a real surge and not an ordinary busy hour.">
+                      {Math.round(alert.metadata.chance * 100)}% sure ·{" "}
+                    </span>
+                  )}
                   {Number.isFinite(alert.metadata?.zScore) && (
                     <span title="Standard deviations above the usual level. The higher it is, the less likely the jump is random variation.">
                       {alert.metadata.confirmedBy === "sustained" && Number.isFinite(alert.metadata.sustainedZScore)

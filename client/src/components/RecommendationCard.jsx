@@ -1,185 +1,109 @@
 import React from "react";
-import { ArrowRight, Sparkles, AlertTriangle, Check, X, Brain } from "lucide-react";
-import { ConfidenceMeter } from "./ConfidenceMeter";
-import { featureLabel } from "../lib/format";
+import { ArrowRight, Check, X } from "lucide-react";
+import { capitalize } from "../lib/format";
 
-export const RecommendationCard = ({
-  recommendation,
-  areas,
-  products,
-  onApprove,
-  onDismiss,
-  showRationale = true
-}) => {
-  const sourceArea = areas.find((a) => a._id === recommendation.sourceAreaId);
-  const targetArea = areas.find((a) => a._id === recommendation.targetAreaId);
-  // Category-level recommendations (the normal case) store the category name in
-  // `sku`, so a product lookup misses — fall back to a category presentation
-  // instead of a meaningless "Premium Item" placeholder.
-  const product = products.find((p) => p.sku === recommendation.sku);
-  // Category-level recommendations store the category name in `sku`, so a SKU
-  // lookup misses — name the actual products in that category instead of showing
-  // the raw category slug.
-  const categoryProducts = products.filter((p) => p.category === recommendation.sku);
-  const itemLabel =
-    product?.name ||
-    (categoryProducts.length
-      ? categoryProducts.map((p) => p.name).join(", ")
-      : `${recommendation.sku?.charAt(0).toUpperCase()}${recommendation.sku?.slice(1)}`);
-  const itemSubLabel = product ? `SKU ${recommendation.sku}` : `${recommendation.sku} · category transfer`;
+const units = (n) => `${n} ${n === 1 ? "unit" : "units"}`;
 
-  const isApproved = recommendation.status === "accepted" || recommendation.status === "executed";
-  const isDismissed = recommendation.status === "rejected";
+/** When the shelf will be empty, in words. */
+function headline(category, reason) {
+  const what = capitalize(category);
+  if (reason.targetStock === 0) return `${what}: sold out`;
+  if (reason.hoursLeft != null) return `${what} will run out in about ${reason.hoursLeft} h`;
+  return reason.planHours ? `${what} may run short within a day` : `${what}: low stock`;
+}
+
+/** Stock now, and what the store itself will sell of it. */
+const Side = ({ label, name, stock, sales, hours, align = "" }) => (
+  <div className={`min-w-0 flex-1 ${align}`}>
+    <span className="label-faint block">{label}</span>
+    <span className="text-[13px] font-semibold text-slate-900 mt-0.5 block truncate">{name}</span>
+    {stock != null && (
+      <span className="text-[12px] text-slate-500 block">
+        Has <span className="num font-medium text-slate-800">{stock}</span>, will sell{" "}
+        <span className="num font-medium text-slate-800">{sales}</span> in {hours} h
+      </span>
+    )}
+  </div>
+);
+
+/** One suggested move of stock: what runs short, who sends it, and why that store. */
+export const RecommendationCard = ({ recommendation: rec, areas, products, onApprove, onDismiss }) => {
+  const reason = rec.reason ?? {};
+  const nameOf = (id) => areas.find((a) => a._id === id)?.name || id;
+  const product = products.find((p) => p.sku === rec.sku);
+  const isApproved = rec.status === "accepted" || rec.status === "executed";
+  const isDismissed = rec.status === "rejected";
+  const hasSource = Boolean(rec.sourceAreaId) && rec.transferQty > 0;
+  const urgent = reason.targetStock === 0 || (reason.hoursLeft != null && reason.hoursLeft <= 6);
 
   return (
-    <div
-      className={`card overflow-hidden transition-colors ${
-        isApproved
-          ? "border-emerald-500/40"
-          : isDismissed
-          ? "opacity-60"
-          : "hover:border-accent/30"
-      }`}
-    >
-      {/* Header / Route */}
-      <div className="p-5 border-b border-slate-100">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div className="flex items-center gap-2">
-            <span className="label">Transfer dispatch</span>
-            {isApproved && <span className="badge badge-ok">Dispatched</span>}
+    <article className={`card overflow-hidden flex flex-col ${isApproved ? "border-emerald-500/40" : isDismissed ? "opacity-60" : ""}`}>
+      <div className="p-5 flex-1 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h4 className={`text-[15px] font-semibold ${urgent ? "text-rose-700" : "text-slate-900"}`}>
+            {headline(product?.name ?? rec.sku, reason)}
+          </h4>
+          <div className="flex gap-1.5">
+            {rec.alertId && <span className="badge badge-warn">Surge</span>}
+            {isApproved && <span className="badge badge-ok">Sent</span>}
             {isDismissed && <span className="badge badge-neutral">Dismissed</span>}
           </div>
-          <span className="num text-[11px] text-slate-500" title={recommendation._id}>
-            {recommendation._id.slice(-6)}
-          </span>
         </div>
 
-        {/* Route: source → target */}
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <span className="label-faint block">From</span>
-            <span className="text-[13px] font-semibold text-slate-900 mt-0.5 block truncate">
-              {sourceArea?.name || recommendation.sourceAreaId || "—"}
-            </span>
-          </div>
-          <ArrowRight className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
-          <div className="min-w-0 flex-1 text-right">
-            <span className="label-faint block">To</span>
-            <span className="text-[13px] font-semibold text-slate-900 mt-0.5 block truncate">
-              {targetArea?.name || recommendation.targetAreaId}
-            </span>
-          </div>
+        <div className="flex items-start gap-3">
+          {hasSource ? (
+            <>
+              <Side label="From" name={nameOf(rec.sourceAreaId)} stock={reason.sourceStock} sales={reason.sourceSales} hours={reason.planHours} />
+              <div className="shrink-0 text-center pt-3">
+                <span className="num text-[13px] font-semibold text-accent block">{rec.transferQty}</span>
+                <ArrowRight className="w-4 h-4 text-accent mx-auto" aria-label="to" />
+              </div>
+            </>
+          ) : null}
+          <Side
+            label={hasSource ? "To" : "Store"}
+            name={nameOf(rec.targetAreaId)}
+            stock={reason.targetStock}
+            sales={reason.targetSales}
+            hours={reason.planHours}
+            align={hasSource ? "text-right" : ""}
+          />
         </div>
 
-        {/* What is moving */}
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3.5">
-          <div className="min-w-0">
-            <span className="text-[13px] font-semibold text-slate-900 block truncate">{itemLabel}</span>
-            <span className="text-[12px] text-slate-500 block">{itemSubLabel}</span>
-          </div>
-          <div className="text-right shrink-0">
-            <span className="num text-[15px] font-semibold text-slate-900 block">
-              {recommendation.transferQty}
-            </span>
-            <span className="text-[11px] text-slate-500 block">units</span>
-          </div>
-        </div>
+        {rec.aiRationale && <p className="text-[13px] text-slate-600 leading-relaxed">{rec.aiRationale}</p>}
+
+        {reason.otherOptions?.length > 0 && (
+          <details className="text-[12px] text-slate-500">
+            <summary className="cursor-pointer select-none font-medium text-slate-700">Other stores compared</summary>
+            <ul className="mt-1.5 space-y-1">
+              {[{ areaId: rec.sourceAreaId, units: rec.transferQty, salesSaved: reason.salesSaved, distanceKm: reason.distanceKm, chosen: true }, ...reason.otherOptions].map((o) => (
+                <li key={o.areaId} className="flex justify-between gap-3">
+                  <span className={o.chosen ? "font-medium text-slate-800" : ""}>{nameOf(o.areaId)}{o.chosen && " (chosen)"}</span>
+                  <span className="shrink-0">
+                    can send {o.units}, saves {o.salesSaved} {o.salesSaved === 1 ? "sale" : "sales"}, {o.distanceKm} km
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
 
-      {/* Structured reason */}
-      <div className="px-5 py-4 border-b border-slate-100 grid grid-cols-3 gap-4">
-        <div>
-          <span className="label-faint block">Surplus</span>
-          <span className="num text-[13px] font-medium text-slate-900 mt-0.5 block">
-            {recommendation.reason.sourceSurplusUnits ?? "—"}
-          </span>
-        </div>
-        <div>
-          <span className="label-faint block">Distance</span>
-          <span className="num text-[13px] font-medium text-slate-900 mt-0.5 block">
-            {recommendation.reason.distanceKm != null ? `${recommendation.reason.distanceKm} km` : "—"}
-          </span>
-        </div>
-        <div>
-          <span className="label-faint block">Perish risk</span>
-          <span
-            className={`text-[13px] font-medium mt-0.5 block capitalize ${
-              recommendation.reason.perishableRisk === "high"
-                ? "text-rose-600"
-                : recommendation.reason.perishableRisk === "medium"
-                ? "text-amber-600"
-                : "text-emerald-600"
-            }`}
-          >
-            {recommendation.reason.perishableRisk}
-          </span>
-        </div>
-      </div>
-
-      {/* AI Rationale explanation section */}
-      <div className="p-5 space-y-4">
-        {recommendation.mlPrediction?.trained && (
-          <div>
-            <div className="flex items-center gap-1.5 mb-1.5">
-              <Brain className="w-3.5 h-3.5 text-slate-500" />
-              <span className="label">ML demand forecast</span>
-            </div>
-            <div className="flex items-baseline justify-between gap-3 text-[13px] text-slate-600">
-              <span>
-                Next window:{" "}
-                <span className="num font-medium text-slate-900">
-                  {recommendation.mlPrediction.predictedDemand} units
-                </span>
-              </span>
-              <span className="num text-[12px] text-slate-500 shrink-0">
-                {Math.round((recommendation.mlPrediction.confidence ?? 0) * 100)}% conf.
-              </span>
-            </div>
-            {recommendation.mlPrediction.topFeatures?.length > 0 && (
-              <p className="text-[12px] text-slate-500 mt-1">
-                Drivers: {recommendation.mlPrediction.topFeatures.map((f) => featureLabel(f.name)).join(", ")}
-              </p>
-            )}
-          </div>
-        )}
-
-        {showRationale && recommendation.aiRationale ? (
-          <div className="rounded-xl bg-slate-50 p-4">
-            <div className="flex items-center gap-1.5 mb-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-slate-500" />
-              <span className="label">Rationale</span>
-            </div>
-            <p className="text-[13px] text-slate-600 leading-relaxed">{recommendation.aiRationale}</p>
-          </div>
-        ) : (
-          <div className="rounded-xl bg-slate-50 p-4">
-            <div className="flex items-center gap-1.5 mb-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 text-slate-500" />
-              <span className="label">Transfer logic</span>
-            </div>
-            <p className="text-[13px] text-slate-600 leading-relaxed">
-              Sourced from the nearest fulfillment center with sufficient surplus to cover the deficit.
-            </p>
-          </div>
-        )}
-
-        <ConfidenceMeter confidence={recommendation.confidence} />
-
-        {/* Card Actions */}
-        {!isApproved && !isDismissed && (
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
-            <button onClick={() => onDismiss(recommendation._id)} className="btn btn-ghost">
-              <X className="w-3.5 h-3.5" />
-              Dismiss
-            </button>
-            <button onClick={() => onApprove(recommendation._id)} className="btn btn-primary">
+      {!isApproved && !isDismissed && (
+        <div className="px-5 py-3.5 border-t border-slate-100 flex items-center justify-end gap-2">
+          <button onClick={() => onDismiss(rec._id)} className="btn btn-ghost">
+            <X className="w-3.5 h-3.5" />
+            Dismiss
+          </button>
+          {hasSource && (
+            <button onClick={() => onApprove(rec._id)} className="btn btn-primary">
               <Check className="w-3.5 h-3.5" />
-              Approve dispatch
+              Send {units(rec.transferQty)}
             </button>
-          </div>
-        )}
-      </div>
-    </div>
+          )}
+        </div>
+      )}
+    </article>
   );
 };
 export default RecommendationCard;

@@ -2,7 +2,10 @@ import React, { useState } from "react";
 import { usePlatform } from "../../context/PlatformContext";
 import { RecommendationCard } from "../../components/RecommendationCard";
 
-/** Stock transfers the engine proposes in response to surges. */
+// How long the server leaves a dismissed move alone (recommendation.service.js).
+const DISMISSED_FOR_MS = 3 * 60 * 60 * 1000;
+
+/** Stock transfers the engine proposes before a shelf runs empty, surge or not. */
 export const TransferList = () => {
   const { areas, products, recommendations, setRecommendationStatus } = usePlatform();
 
@@ -18,8 +21,10 @@ export const TransferList = () => {
     }
   };
 
-  const pending = recommendations.filter((r) => r.status === "suggested");
+  const hoursLeft = (r) => r.reason?.hoursLeft ?? Infinity;
+  const pending = recommendations.filter((r) => r.status === "suggested").sort((a, b) => hoursLeft(a) - hoursLeft(b));
   const handled = recommendations.length - pending.length;
+  const dismissedLately = recommendations.some((r) => r.status === "rejected" && Date.now() - new Date(r.metadata?.decidedAt ?? r.updatedAt) < DISMISSED_FOR_MS);
 
   return (
     <section className="space-y-3">
@@ -27,7 +32,7 @@ export const TransferList = () => {
         <div>
           <h3 className="section-title">Proposed stock transfers</h3>
           <p className="text-[12px] text-slate-500 mt-0.5">
-            For each surge, the engine forecasts demand with the ML model and suggests moving surplus stock from a nearby store.
+            Shelves likely to run empty in the next 24 hours, soonest first, and the store that can best spare the stock.
           </p>
         </div>
         <span className="text-[12px] text-slate-500 shrink-0">
@@ -40,7 +45,9 @@ export const TransferList = () => {
 
       {pending.length === 0 ? (
         <div className="card py-10 text-center text-[13px] text-slate-500">
-          No pending transfers. They appear here when a surge leaves a store short of stock.
+          {dismissedLately
+            ? "Nothing waiting for you. A move you dismissed is suggested again after 3 hours if the shelf is still running short."
+            : "No transfers needed. Every shelf should last the next 24 hours."}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
