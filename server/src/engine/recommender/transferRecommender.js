@@ -69,4 +69,4 @@ function findBestSource({ targetArea, candidateAreas, category, deficit, perisha
   };
 }
 
-module.exports = { computeDeficit, computeSurplus, findBestSource };
+module.exports = { getCategoryStock, computeDeficit, computeSurplus, findBestSource, haversineKm };
