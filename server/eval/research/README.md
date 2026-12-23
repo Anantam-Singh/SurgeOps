@@ -11,6 +11,214 @@ The app itself needs none of this: production is plain JavaScript. The experimen
 - **Tune on practice worlds, report on an unseen one.** Every choice was made on synthetic seeds 1–5. Seed 42, the official `npm run eval` benchmark, was used only for the final check.
 - **Real orders as a second judge (round 2).** `dbsnap.js` takes one read-only snapshot of your MongoDB orders and `dbcheck.js` scores every variant on it with the clock frozen, so variants are compared on identical data.
 
+## Round 11 (surge model): surge alerts by a trained model, and which store sends stock
+
+Until now a fixed rule raised the alerts: 50% above the five-day median and clearly more than chance. This round taught models to do it, and compared ways to pick the store that sends stock. Every entry is listed, not only the ones used.
+
+**What is a surge here?** An hour in which demand is at least 1.5 times normal because of an added event. In the real sales (China, US) the surges are added by us, as nobody labels them; everything else in those sales is real. A few natural jumps in the real data count as false alarms, so precision there is a low estimate.
+
+**Which data did what.** Teaching: generated worlds 101–150, half of the Chinese cities (first 62 days) and a US chain's spring. Choosing the model and the cut-offs: worlds 151–155, a quarter of the cities, the chain's summer. The tables below are from data used for neither.
+
+### Every surge model
+
+**Benchmark (generated, seeds 42, 1, 2)**: 13,824 hours, 2,322 surging
+
+| Model | Precision | Recall | F1 | F1, lowest to highest of 5 starts | Accuracy | ROC-AUC | PR-AUC | Recall of surges with 5+ extra units | Caught | Missed | False alarms |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Boosting, 400 trees of 31 leaves | 92.4% | 88.2% | 90.2% | same each time | 96.8% | 0.9848 | 0.959 | 90.7% | 2047 | 275 | 168 |
+| Boosting (scikit-learn) | 93.9% | 85.8% | 89.6% | 89.2–90.5% | 96.7% | 0.9849 | 0.9583 | 89.2% | 1992 | 330 | 130 |
+| Extra trees | 91.6% | 87.7% | 89.6% | 89.0–90.0% | 96.6% | 0.9818 | 0.9482 | 88.5% | 2035 | 287 | 186 |
+| Boosting, 300 trees of 8 leaves | 92.3% | 85.8% | 88.9% | same each time | 96.4% | 0.9823 | 0.9503 | 88.9% | 1992 | 330 | 167 |
+| Boosting, 150 trees of 15 leaves | 88.9% | 88.2% | 88.5% | same each time | 96.2% | 0.981 | 0.9455 | 90.8% | 2049 | 273 | 257 |
+| Random forest | 87.9% | 88.3% | 88.1% | 87.8–88.5% | 96.0% | 0.979 | 0.9389 | 89.9% | 2050 | 272 | 282 |
+| Neural network | 94.6% | 76.4% | 84.5% | 78.4–88.4% | 95.3% | 0.9679 | 0.9235 | 80.1% | 1774 | 548 | 101 |
+| Logistic regression | 77.1% | 91.2% | 83.5% | 83.1–83.9% | 94.0% | 0.9771 | 0.9379 | 93.9% | 2118 | 204 | 631 |
+| **In the app: boosting, 250 trees of 15 leaves** | 83.7% | 80.4% | 82.0% | same each time | 94.1% | 0.9828 | 0.9531 | 91.4% | 1866 | 456 | 363 |
+| **Old rule** | 73.5% | 55.6% | 63.3% | same each time | 89.2% | – | – | 73.6% | 1291 | 1031 | 466 |
+
+**Varied generated stores**: 54,912 hours, 3,784 surging
+
+| Model | Precision | Recall | F1 | F1, lowest to highest of 5 starts | Accuracy | ROC-AUC | PR-AUC | Recall of surges with 5+ extra units | Caught | Missed | False alarms |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Random forest | 78.3% | 55.9% | 65.2% | 65.0–65.5% | 95.9% | 0.9137 | 0.7049 | 72.1% | 2116 | 1668 | 587 |
+| Boosting, 300 trees of 8 leaves | 80.0% | 54.9% | 65.1% | same each time | 95.9% | 0.9125 | 0.7036 | 71.5% | 2077 | 1707 | 521 |
+| Boosting, 150 trees of 15 leaves | 76.0% | 56.7% | 64.9% | same each time | 95.8% | 0.9135 | 0.702 | 73.2% | 2144 | 1640 | 678 |
+| Boosting, 400 trees of 31 leaves | 73.8% | 57.8% | 64.8% | same each time | 95.7% | 0.9152 | 0.7033 | 73.5% | 2186 | 1598 | 778 |
+| Boosting (scikit-learn) | 80.0% | 54.2% | 64.6% | 64.1–64.9% | 95.9% | 0.9141 | 0.7027 | 70.6% | 2050 | 1734 | 514 |
+| Extra trees | 77.7% | 54.2% | 63.9% | 63.6–64.1% | 95.8% | 0.9159 | 0.7 | 71.2% | 2052 | 1732 | 588 |
+| Neural network | 71.6% | 53.7% | 61.4% | 60.6–62.4% | 95.3% | 0.8976 | 0.6533 | 70.3% | 2033 | 1751 | 810 |
+| **In the app: boosting, 250 trees of 15 leaves** | 61.7% | 56.7% | 59.1% | same each time | 94.6% | 0.9131 | 0.7014 | 79.8% | 2146 | 1638 | 1333 |
+| Logistic regression | 73.0% | 46.6% | 56.8% | 56.5–57.2% | 95.1% | 0.8965 | 0.6036 | 63.9% | 1761 | 2023 | 653 |
+| **Old rule** | 36.1% | 53.1% | 43.0% | same each time | 90.3% | – | – | 81.9% | 2011 | 1773 | 3564 |
+
+**Chinese cities, never seen**: 122,400 hours, 6,109 surging
+
+| Model | Precision | Recall | F1 | F1, lowest to highest of 5 starts | Accuracy | ROC-AUC | PR-AUC | Recall of surges with 5+ extra units | Caught | Missed | False alarms |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Boosting, 400 trees of 31 leaves | 56.2% | 32.9% | 41.5% | same each time | 95.4% | 0.8364 | 0.4281 | 66.6% | 2008 | 4101 | 1563 |
+| Boosting, 150 trees of 15 leaves | 53.7% | 32.9% | 40.8% | same each time | 95.2% | 0.8335 | 0.4122 | 67.7% | 2009 | 4100 | 1733 |
+| Random forest | 55.8% | 31.9% | 40.6% | 40.3–40.8% | 95.3% | 0.8318 | 0.4074 | 66.7% | 1946 | 4163 | 1541 |
+| Boosting, 300 trees of 8 leaves | 57.9% | 30.7% | 40.2% | same each time | 95.4% | 0.8325 | 0.4119 | 65.9% | 1877 | 4232 | 1365 |
+| **In the app: boosting, 250 trees of 15 leaves** | 46.9% | 35.1% | 40.2% | same each time | 94.8% | 0.8365 | 0.4202 | 74.2% | 2143 | 3966 | 2424 |
+| Boosting (scikit-learn) | 58.8% | 30.2% | 39.9% | 39.4–40.4% | 95.5% | 0.8347 | 0.4144 | 64.4% | 1846 | 4263 | 1297 |
+| Extra trees | 57.5% | 29.3% | 38.9% | 38.6–39.0% | 95.4% | 0.8359 | 0.4026 | 63.9% | 1793 | 4316 | 1328 |
+| Neural network | 56.9% | 29.5% | 38.8% | 38.3–39.5% | 95.3% | 0.8052 | 0.3903 | 62.4% | 1805 | 4304 | 1386 |
+| Logistic regression | 49.9% | 25.0% | 33.3% | 33.0–33.6% | 95.0% | 0.8107 | 0.3293 | 55.3% | 1528 | 4581 | 1537 |
+| **Old rule** | 29.2% | 34.0% | 31.4% | same each time | 92.6% | – | – | 77.4% | 2077 | 4032 | 5041 |
+
+**US supermarket chain, autumn**: 4,320 hours, 231 surging
+
+| Model | Precision | Recall | F1 | F1, lowest to highest of 5 starts | Accuracy | ROC-AUC | PR-AUC | Recall of surges with 5+ extra units | Caught | Missed | False alarms |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Extra trees | 64.1% | 58.3% | 61.1% | 60.2–61.6% | 96.0% | 0.9005 | 0.6254 | 81.3% | 135 | 96 | 75 |
+| Boosting, 150 trees of 15 leaves | 58.8% | 56.3% | 57.5% | same each time | 95.6% | 0.8975 | 0.6013 | 77.1% | 130 | 101 | 91 |
+| Boosting (scikit-learn) | 62.5% | 53.3% | 57.5% | 56.4–59.2% | 95.8% | 0.8952 | 0.5957 | 74.3% | 123 | 108 | 74 |
+| Boosting, 300 trees of 8 leaves | 59.9% | 53.7% | 56.6% | same each time | 95.6% | 0.8942 | 0.5889 | 75.0% | 124 | 107 | 83 |
+| Random forest | 56.8% | 56.3% | 56.5% | 56.0–57.0% | 95.4% | 0.8983 | 0.6042 | 77.9% | 130 | 101 | 99 |
+| Neural network | 59.3% | 52.5% | 55.7% | 53.3–58.2% | 95.5% | 0.8806 | 0.5719 | 73.0% | 121 | 110 | 84 |
+| Logistic regression | 67.5% | 45.6% | 54.4% | 53.8–55.0% | 95.9% | 0.8862 | 0.5886 | 65.9% | 105 | 126 | 51 |
+| Boosting, 400 trees of 31 leaves | 55.5% | 52.4% | 53.9% | same each time | 95.2% | 0.8974 | 0.5692 | 74.3% | 121 | 110 | 97 |
+| **In the app: boosting, 250 trees of 15 leaves** | 43.3% | 61.9% | 51.0% | same each time | 93.6% | 0.8966 | 0.5788 | 84.3% | 143 | 88 | 187 |
+| **Old rule** | 24.8% | 63.6% | 35.7% | same each time | 87.8% | – | – | 89.3% | 147 | 84 | 445 |
+
+**US shops, Sep–Dec, never taught**: 45,000 hours, 1,909 surging
+
+| Model | Precision | Recall | F1 | F1, lowest to highest of 5 starts | Accuracy | ROC-AUC | PR-AUC | Recall of surges with 5+ extra units | Caught | Missed | False alarms |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Extra trees | 43.9% | 29.1% | 35.0% | 34.8–35.2% | 95.4% | 0.8078 | 0.3272 | 55.1% | 556 | 1353 | 710 |
+| Random forest | 40.3% | 29.2% | 33.9% | 33.7–34.1% | 95.2% | 0.7966 | 0.3134 | 55.2% | 558 | 1351 | 826 |
+| Boosting, 300 trees of 8 leaves | 43.1% | 27.8% | 33.8% | same each time | 95.4% | 0.8034 | 0.3106 | 52.8% | 531 | 1378 | 701 |
+| Boosting, 150 trees of 15 leaves | 38.2% | 30.0% | 33.6% | same each time | 95.0% | 0.8046 | 0.3112 | 56.4% | 573 | 1336 | 928 |
+| Boosting, 400 trees of 31 leaves | 40.8% | 28.1% | 33.3% | same each time | 95.2% | 0.7968 | 0.3059 | 53.3% | 537 | 1372 | 780 |
+| Boosting (scikit-learn) | 43.4% | 27.0% | 33.2% | 33.1–33.6% | 95.4% | 0.8017 | 0.3103 | 51.6% | 515 | 1394 | 674 |
+| **In the app: boosting, 250 trees of 15 leaves** | 30.0% | 37.0% | 33.1% | same each time | 93.7% | 0.8027 | 0.3104 | 65.9% | 706 | 1203 | 1650 |
+| Neural network | 41.0% | 25.0% | 31.0% | 29.4–32.1% | 95.3% | 0.7781 | 0.2866 | 46.6% | 478 | 1431 | 695 |
+| Logistic regression | 48.1% | 18.6% | 26.8% | 26.0–27.5% | 95.7% | 0.7841 | 0.2756 | 36.8% | 355 | 1554 | 383 |
+| **Old rule** | 16.6% | 44.0% | 24.1% | same each time | 88.2% | – | – | 76.5% | 840 | 1069 | 4230 |
+
+All columns, also recall by size of surge and false alarms per store and day: [`surge-models.csv`](results/v14/surge-models.csv). The same models on the choosing set: [`surge-now-models-choosing-set.txt`](results/v14/surge-now-models-choosing-set.txt).
+
+- Models that start from random numbers were taught five times; the table has their average. Only the neural network depends much on its start. The others give the same result every time.
+- The boosted trees and forests are within a few points of each other; the neural network and logistic regression are behind on most sets. By PR-AUC, which ignores the cut-off, the app's model is close behind the best (by 0.01 or less on three sets, 0.02 on the US shops, 0.05 on the US chain). It was taught on more rows than the others (200,000 a source, not 60,000).
+- The app's model does not have the best F1 here. Its cut-off is lower on purpose (25%, or 10% when 4 or more extra units are going), so it catches more of the big surges, the ones that empty a shelf, and accepts more false alarms. An unsure alert never changes a price. It can also only go up when sales go up, so it can't say something odd.
+- Against the old rule, precision is better everywhere, by 10 to 26 points. Recall is better on the benchmark and generated stores, level in China, and **lower on US sales** (1.7 points on the chain, 7 on the shops).
+- The chances can be taken at their word: "10–25%" came true 14–26% of the time in every data set ([by dataset, unevenness and size of the jump](results/v14/calibration.txt)). Higher ones are too sure on the US data: on the US shops "25–50%" came true 22% of the time and "75% or more" 73%. In stores as uneven as the demo's, a first hour at three times normal was a surge about one time in nine, so the alert waits for a bigger jump or a second busy hour.
+- On the official benchmark, through the app's own code, six worlds together: precision 73.5% → 81.5%, recall 60.7% → 81.3%, accuracy 90.7% → 94.4% ([all worlds](results/v14/official-benchmark.txt)). One setting was checked on these worlds as well as on others: the model takes over from the rule after five days of sales instead of seven.
+
+### Can a surge be foreseen?
+
+Not well, three hours ahead. On the choosing set every model stays between 27% and 29% F1 in the Chinese cities and between 22% and 25% on the US chain; generated stores give 37–42%, the simple benchmark 51–58% ([all of them](results/v14/surge-soon-models-choosing-set.txt)). That counts surges already under way as well. One that comes out of nowhere leaves no sign in earlier sales. What can be foreseen is that **a shelf will run empty before its next delivery**:
+
+```
+Chinese cities, unseen
+                         precision  recall    F1   | days a shelf ran empty: warned  3+ hours ahead  average hours ahead
+today's rule               43.3%    9.8%   16.0%   |     2707             73.7%        66.5%           16.4
+trained surge alert        48.3%    7.5%   12.9%   |     2707             66.8%        58.0%           14.9
+usual sales only           90.0%   53.0%   66.7%   |     2707             94.7%        84.8%           14.0
+forecast, chance 30%       65.8%   90.2%   76.1%   |     2707             99.7%        98.0%           22.5
+forecast, chance 40%       72.1%   85.3%   78.2%   |     2707             99.1%        96.7%           21.8
+forecast, chance 50%       77.8%   79.6%   78.7%   |     2707             98.2%        94.7%           21.0
+forecast, chance 60%       83.1%   72.6%   77.5%   |     2707             97.0%        91.2%           19.9
+
+Generated stores, unseen
+                         precision  recall    F1   | days a shelf ran empty: warned  3+ hours ahead  average hours ahead
+today's rule               43.8%   13.1%   20.2%   |      636             78.1%        73.7%           17.5
+trained surge alert        50.9%    9.5%   16.1%   |      636             66.7%        59.4%           14.9
+usual sales only           94.8%   51.8%   67.0%   |      636             91.7%        85.1%           14.2
+forecast, chance 30%       72.9%   87.1%   79.4%   |      636             99.2%        97.0%           22.0
+forecast, chance 40%       79.4%   81.6%   80.5%   |      636             98.3%        95.1%           21.2
+forecast, chance 50%       85.5%   76.1%   80.5%   |      636             96.5%        92.9%           20.3
+forecast, chance 60%       91.5%   69.1%   78.8%   |      636             94.8%        89.3%           18.9
+```
+
+The app uses the forecast. It plans 24 hours ahead, as it doesn't know delivery times.
+
+### Every way to move stock
+
+Simulated deliveries, expiry dates and trips on real and generated sales; every method meets the same sales and the same mistakes in ordering. "Fewer" is against no transfers, with the worst and best network in brackets.
+
+```
+
+Chinese cities, unseen: 5 networks, 883,319 units wanted
+                                                          short  short%   fewer (range)     wasted  fewer    trips  km/trip  units/trip  sales saved/trip
+No transfers                                              108927  12.33%     0%    (0-0%)     22845     0%        0        -          -            -
+Old rule and old choice of store                           93472  10.58%    14%   (9-18%)     20811     9%     8876      5.2        9.9          1.7
+Trained alert, old choice of store                         96710  10.95%    11%   (8-14%)     21314     7%     6521      5.2        9.0          1.9
+Forecast, any store that can spare it                      68067   7.71%    38%  (27-47%)     15563    32%     4630      7.6       31.2          8.8
+Forecast, nearest store                                    68262   7.73%    37%  (27-47%)     15746    31%     4755      7.0       31.0          8.6
+Forecast, fullest store                                    68039   7.70%    38%  (27-47%)     15728    31%     4386      7.7       32.3          9.3
+Forecast, most worth                                       68156   7.72%    37%  (27-47%)     15744    31%     4172      7.5       32.7          9.8
+Forecast, most worth, delivery time known                  58434   6.62%    46%  (40-51%)     15734    31%     4832      7.4       31.9         10.4
+Forecast, most worth, plus moving food that would spoil    68143   7.71%    37%  (27-47%)     15842    31%     4214      7.4       32.6          9.7
+In the app (most worth, keeps 15% reserve)                 68223   7.72%    37%  (27-47%)     15810    31%     3882      7.7       33.7         10.5
+In the app, approved 1 h later                             69392   7.86%    36%  (25-47%)     15721    31%     3360      7.8       36.8         11.8
+In the app, approved 3 h later                             73076   8.27%    33%  (20-45%)     15748    31%     2706      8.1       41.9         13.2
+In the app, approved 6 h later                             79026   8.95%    27%  (13-44%)     15666    31%     2116      8.3       46.3         14.1
+Knowing the future (can't be beaten)                       51740   5.86%    53%  (48-56%)     15131    34%     3141      7.8       40.6         18.2
+
+Generated stores, unseen: 6 networks, 653,058 units wanted
+                                                          short  short%   fewer (range)     wasted  fewer    trips  km/trip  units/trip  sales saved/trip
+No transfers                                               79735  12.21%     0%    (0-0%)     16908     0%        0        -          -            -
+Old rule and old choice of store                           64222   9.83%    19%   (8-34%)     13935    18%     3311      6.8       24.7          4.7
+Trained alert, old choice of store                         69406  10.63%    13%   (3-18%)     15228    10%     1712      6.5       24.4          6.0
+Forecast, any store that can spare it                      43415   6.65%    46%  (22-69%)     11627    31%     1703      8.8       69.6         21.3
+Forecast, nearest store                                    43591   6.67%    45%  (22-68%)     11753    30%     1733      7.9       69.5         20.9
+Forecast, fullest store                                    43279   6.63%    46%  (22-70%)     11733    31%     1619      8.8       71.8         22.5
+Forecast, most worth                                       43495   6.66%    45%  (22-69%)     11742    31%     1444      8.7       75.4         25.1
+Forecast, most worth, delivery time known                  40912   6.26%    49%  (22-70%)     11150    34%     1833      8.9       70.1         21.2
+Forecast, most worth, plus moving food that would spoil    43540   6.67%    45%  (22-69%)     11864    30%     1495      8.6       73.8         24.2
+In the app (most worth, keeps 15% reserve)                 44266   6.78%    44%  (22-69%)     11544    32%     1451      8.1       72.7         24.4
+In the app, approved 1 h later                             44838   6.87%    44%  (22-69%)     11570    32%     1215      8.2       82.8         28.7
+In the app, approved 3 h later                             45897   7.03%    42%  (21-68%)     11720    31%      996      8.3       94.8         34.0
+In the app, approved 6 h later                             47604   7.29%    40%  (19-67%)     11296    33%      800      8.4      107.4         40.2
+Knowing the future (can't be beaten)                       39919   6.11%    50%  (21-72%)     10700    37%     1024      9.5       93.6         38.9
+```
+
+All columns: [`transfer-methods.csv`](results/v14/transfer-methods.csv).
+
+- Most of the gain comes from asking early and sending the right amount. Once the forecast says who can spare stock, which of those stores sends hardly changes the shortages; picking by worth needs the fewest trips.
+- Swapping the rule for the trained alert alone, with the old choice of store, saves less than before, because it raises fewer alerts. It is the forecast that does the work.
+- Knowing delivery times would cut shortages by another 9 points in the Chinese cities. The app has no such field yet.
+- Sending fresh food away before anybody is short, to save it, added nothing.
+
+### Choosing the sender with a trained model
+
+Average units gained per decision, trip taken off:
+
+```
+taught on 10,620 decisions, 30,303 options
+average worth of the store picked      China, choosing       China, unseen   generated, unseen
+nearest                                          17.57               11.47               33.38
+fullest                                          25.40               15.67               41.89
+most days of stock                               27.35               16.03               37.47
+arithmetic (best worth)                          28.21               16.90               49.25
+trained: what it's worth                         28.16               17.26               49.12
+trained: corrects the arithmetic                 28.31               17.22               49.44
+trained: ranks the options                       28.06               17.02               48.97
+best with hindsight                              33.64               20.02               56.89
+decisions                                        5,650               1,456                 667
+
+corrected minus arithmetic, units a decision (95% range)
+  China, choosing      +0.10 (-0.17 to +0.36); another store picked in 14% of decisions
+  China, unseen        +0.32 (-0.01 to +0.66); another store picked in 15% of decisions
+  generated, unseen    +0.19 (-0.99 to +1.48); another store picked in 21% of decisions
+```
+
+The trained choosers beat "nearest" and "fullest" by far, but not the arithmetic by more than luck could, so the app uses the arithmetic (`transferPlanner.js`), fed by the trained forecasts.
+
+### Rebuild
+
+The data files are the ones of rounds 7 to 9. `<d>` is a folder outside the repository, `<r9>` the one with round 9's files.
+
+```bash
+node r11/rows.js <d>/plain-42 generated 42 plain   # one file per world or network; the top of rows.js lists the kinds
+PYTHONPATH=r11 python r11/scoreboard.py <d> <r9> <d>/board "Random forest"   # or any name in models.py, rule, shipped
+PYTHONPATH=r11 python r11/scoreboard.py table <d>/board
+PYTHONPATH=r11 python r11/final.py <d> <r9> ship    # teach the app's model and write surge-models.json
+node r11/transfer.js <d>/full/c-20.json china <r9> 20; node r11/transferboard.js <d>/t.csv "China=<files>"
+node r11/warnings.js <out.json> china <r9> 20; PYTHONPATH=r11 python r11/chooser.py <d> <r9>
+```
+
 ## Round 10: what published work suggests, and how much is left to win
 
 **The rule.** Settings were chosen on one half of the sales and confirmed once on the other: Chinese cities of another group in other weeks, and US sales after 27 August 2017 (`r10/common.py`). A change ships only if it also wins there.

@@ -1,0 +1,19 @@
+China, unseen cities: 6109 surge hours
+  rule   precision 29.2% recall 34.0% F1 31.4% accuracy 92.6% | big surges 77.4% extra units 77.3% surges noticed 49.9%
+  model  precision 46.9% recall 35.1% F1 40.1% accuracy 94.8% | big surges 74.2% extra units 75.0% surges noticed 51.7%
+  sure   precision 74.4% recall 22.7% F1 34.8% accuracy 95.8% | big surges 54.7% extra units 60.3% surges noticed 35.4%
+New varied worlds: 7888 surge hours
+  rule   precision 36.9% recall 48.2% F1 41.8% accuracy 89.3% | big surges 77.9% extra units 86.2% surges noticed 70.5%
+  model  precision 64.7% recall 55.7% F1 59.9% accuracy 94.1% | big surges 81.9% extra units 89.3% surges noticed 72.4%
+  sure   precision 90.8% recall 44.2% F1 59.4% accuracy 95.2% | big surges 68.2% extra units 81.5% surges noticed 55.3%
+  without festival hours:
+  rule   precision 31.1% recall 50.7% F1 38.6% accuracy 90.4% | big surges 79.2% extra units 86.4% surges noticed 69.9%
+  model  precision 57.2% recall 52.6% F1 54.8% accuracy 94.8% | big surges 78.9% extra units 87.5% surges noticed 71.7%
+US shops, Sep-Dec: 1909 surge hours
+  rule   precision 16.6% recall 44.0% F1 24.1% accuracy 88.2% | big surges 76.5% extra units 80.9% surges noticed 62.0%
+  model  precision 30.0% recall 37.0% F1 33.1% accuracy 93.7% | big surges 65.9% extra units 72.6% surges noticed 53.9%
+  sure   precision 57.8% recall 20.0% F1 29.7% accuracy 96.0% | big surges 41.2% extra units 53.0% surges noticed 33.7%
+US chain, autumn: 231 surge hours
+  rule   precision 24.8% recall 63.6% F1 35.7% accuracy 87.8% | big surges 89.3% extra units 93.4% surges noticed 74.2%
+  model  precision 43.3% recall 61.9% F1 51.0% accuracy 93.6% | big surges 84.3% extra units 91.1% surges noticed 72.7%
+  sure   precision 70.6% recall 43.7% F1 54.0% accuracy 96.0% | big surges 65.7% extra units 79.9% surges noticed 54.5%

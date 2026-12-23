@@ -1,0 +1,10 @@
+surgeNow | benchmark 13,824 hours, 16.8% surging | generated 44,928 hours, 7.4% surging | China 318,240 hours, 4.9% surging | US chain 4,320 hours, 4.4% surging
+Today's rule                       | P 75.2% R 55.8% F1 64.0%          | P 38.3% R 53.9% F1 44.8%          | P 32.0% R 48.0% F1 38.4%          | P 19.3% R 60.5% F1 29.2%         
+Boosting, 150 trees of 15 leaves   | P 89.4% R 83.4% F1 86.3% AP 0.938 | P 88.5% R 68.8% F1 77.4% AP 0.823 | P 64.6% R 42.0% F1 50.9% AP 0.516 | P 62.8% R 51.6% F1 56.6% AP 0.530
+Boosting, 300 trees of 8 leaves    | P 89.6% R 85.1% F1 87.3% AP 0.943 | P 88.0% R 68.6% F1 77.1% AP 0.820 | P 64.5% R 42.1% F1 50.9% AP 0.517 | P 63.1% R 52.1% F1 57.1% AP 0.527
+Boosting, 400 trees of 31 leaves   | P 92.2% R 86.3% F1 89.2% AP 0.955 | P 85.8% R 69.5% F1 76.8% AP 0.817 | P 67.3% R 42.6% F1 52.2% AP 0.543 | P 58.9% R 50.5% F1 54.4% AP 0.513
+Boosting (scikit-learn)            | P 92.5% R 78.9% F1 85.1% AP 0.942 | P 87.8% R 69.1% F1 77.3% AP 0.823 | P 64.1% R 42.5% F1 51.1% AP 0.516 | P 61.8% R 51.1% F1 55.9% AP 0.529
+Random forest                      | P 87.7% R 87.5% F1 87.6% AP 0.939 | P 85.5% R 71.0% F1 77.6% AP 0.823 | P 62.8% R 43.6% F1 51.4% AP 0.522 | P 53.4% R 53.2% F1 53.3% AP 0.542
+Extra trees                        | P 90.6% R 89.2% F1 89.9% AP 0.947 | P 85.1% R 71.4% F1 77.6% AP 0.826 | P 61.5% R 43.7% F1 51.1% AP 0.515 | P 51.3% R 52.1% F1 51.7% AP 0.535
+Neural network                     | P 85.9% R 81.7% F1 83.7% AP 0.925 | P 84.1% R 67.5% F1 74.9% AP 0.803 | P 62.8% R 41.1% F1 49.7% AP 0.510 | P 60.9% R 48.4% F1 54.0% AP 0.527
+Logistic regression                | P 77.8% R 89.9% F1 83.4% AP 0.942 | P 85.3% R 63.7% F1 72.9% AP 0.781 | P 55.0% R 35.3% F1 43.0% AP 0.418 | P 60.2% R 38.9% F1 47.3% AP 0.447

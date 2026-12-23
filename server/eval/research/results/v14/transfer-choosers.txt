@@ -1,0 +1,16 @@
+taught on 10,620 decisions, 30,303 options
+average worth of the store picked      China, choosing       China, unseen   generated, unseen
+nearest                                          17.57               11.47               33.38
+fullest                                          25.40               15.67               41.89
+most days of stock                               27.35               16.03               37.47
+arithmetic (best worth)                          28.21               16.90               49.25
+trained: what it's worth                         28.16               17.26               49.12
+trained: corrects the arithmetic                 28.31               17.22               49.44
+trained: ranks the options                       28.06               17.02               48.97
+best with hindsight                              33.64               20.02               56.89
+decisions                                        5,650               1,456                 667
+
+corrected minus arithmetic, units a decision (95% range)
+  China, choosing      +0.10 (-0.17 to +0.36); another store picked in 14% of decisions
+  China, unseen        +0.32 (-0.01 to +0.66); another store picked in 15% of decisions
+  generated, unseen    +0.19 (-0.99 to +1.48); another store picked in 21% of decisions

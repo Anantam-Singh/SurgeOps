@@ -1,0 +1,34 @@
+
+Chinese cities, unseen: 5 networks, 883,319 units wanted
+                                                          short  short%   fewer (range)     wasted  fewer    trips  km/trip  units/trip  sales saved/trip
+No transfers                                              108927  12.33%     0%    (0-0%)     22845     0%        0        -          -            -
+Old rule and old choice of store                           93472  10.58%    14%   (9-18%)     20811     9%     8876      5.2        9.9          1.7
+Trained alert, old choice of store                         96710  10.95%    11%   (8-14%)     21314     7%     6521      5.2        9.0          1.9
+Forecast, any store that can spare it                      68067   7.71%    38%  (27-47%)     15563    32%     4630      7.6       31.2          8.8
+Forecast, nearest store                                    68262   7.73%    37%  (27-47%)     15746    31%     4755      7.0       31.0          8.6
+Forecast, fullest store                                    68039   7.70%    38%  (27-47%)     15728    31%     4386      7.7       32.3          9.3
+Forecast, most worth                                       68156   7.72%    37%  (27-47%)     15744    31%     4172      7.5       32.7          9.8
+Forecast, most worth, delivery time known                  58434   6.62%    46%  (40-51%)     15734    31%     4832      7.4       31.9         10.4
+Forecast, most worth, plus moving food that would spoil    68143   7.71%    37%  (27-47%)     15842    31%     4214      7.4       32.6          9.7
+In the app (most worth, keeps 15% reserve)                 68223   7.72%    37%  (27-47%)     15810    31%     3882      7.7       33.7         10.5
+In the app, approved 1 h later                             69392   7.86%    36%  (25-47%)     15721    31%     3360      7.8       36.8         11.8
+In the app, approved 3 h later                             73076   8.27%    33%  (20-45%)     15748    31%     2706      8.1       41.9         13.2
+In the app, approved 6 h later                             79026   8.95%    27%  (13-44%)     15666    31%     2116      8.3       46.3         14.1
+Knowing the future (can't be beaten)                       51740   5.86%    53%  (48-56%)     15131    34%     3141      7.8       40.6         18.2
+
+Generated stores, unseen: 6 networks, 653,058 units wanted
+                                                          short  short%   fewer (range)     wasted  fewer    trips  km/trip  units/trip  sales saved/trip
+No transfers                                               79735  12.21%     0%    (0-0%)     16908     0%        0        -          -            -
+Old rule and old choice of store                           64222   9.83%    19%   (8-34%)     13935    18%     3311      6.8       24.7          4.7
+Trained alert, old choice of store                         69406  10.63%    13%   (3-18%)     15228    10%     1712      6.5       24.4          6.0
+Forecast, any store that can spare it                      43415   6.65%    46%  (22-69%)     11627    31%     1703      8.8       69.6         21.3
+Forecast, nearest store                                    43591   6.67%    45%  (22-68%)     11753    30%     1733      7.9       69.5         20.9
+Forecast, fullest store                                    43279   6.63%    46%  (22-70%)     11733    31%     1619      8.8       71.8         22.5
+Forecast, most worth                                       43495   6.66%    45%  (22-69%)     11742    31%     1444      8.7       75.4         25.1
+Forecast, most worth, delivery time known                  40912   6.26%    49%  (22-70%)     11150    34%     1833      8.9       70.1         21.2
+Forecast, most worth, plus moving food that would spoil    43540   6.67%    45%  (22-69%)     11864    30%     1495      8.6       73.8         24.2
+In the app (most worth, keeps 15% reserve)                 44266   6.78%    44%  (22-69%)     11544    32%     1451      8.1       72.7         24.4
+In the app, approved 1 h later                             44838   6.87%    44%  (22-69%)     11570    32%     1215      8.2       82.8         28.7
+In the app, approved 3 h later                             45897   7.03%    42%  (21-68%)     11720    31%      996      8.3       94.8         34.0
+In the app, approved 6 h later                             47604   7.29%    40%  (19-67%)     11296    33%      800      8.4      107.4         40.2
+Knowing the future (can't be beaten)                       39919   6.11%    50%  (21-72%)     10700    37%     1024      9.5       93.6         38.9

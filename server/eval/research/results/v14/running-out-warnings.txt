@@ -1,0 +1,20 @@
+Chinese cities, unseen
+                         precision  recall    F1   | days a shelf ran empty: warned  3+ hours ahead  average hours ahead
+today's rule               43.3%    9.8%   16.0%   |     2707             73.7%        66.5%           16.4
+trained surge alert        48.3%    7.5%   12.9%   |     2707             66.8%        58.0%           14.9
+usual sales only           90.0%   53.0%   66.7%   |     2707             94.7%        84.8%           14.0
+forecast, chance 30%       65.8%   90.2%   76.1%   |     2707             99.7%        98.0%           22.5
+forecast, chance 40%       72.1%   85.3%   78.2%   |     2707             99.1%        96.7%           21.8
+forecast, chance 50%       77.8%   79.6%   78.7%   |     2707             98.2%        94.7%           21.0
+forecast, chance 60%       83.1%   72.6%   77.5%   |     2707             97.0%        91.2%           19.9
+
+Generated stores, unseen
+                         precision  recall    F1   | days a shelf ran empty: warned  3+ hours ahead  average hours ahead
+today's rule               43.8%   13.1%   20.2%   |      636             78.1%        73.7%           17.5
+trained surge alert        50.9%    9.5%   16.1%   |      636             66.7%        59.4%           14.9
+usual sales only           94.8%   51.8%   67.0%   |      636             91.7%        85.1%           14.2
+forecast, chance 30%       72.9%   87.1%   79.4%   |      636             99.2%        97.0%           22.0
+forecast, chance 40%       79.4%   81.6%   80.5%   |      636             98.3%        95.1%           21.2
+forecast, chance 50%       85.5%   76.1%   80.5%   |      636             96.5%        92.9%           20.3
+forecast, chance 60%       91.5%   69.1%   78.8%   |      636             94.8%        89.3%           18.9
+

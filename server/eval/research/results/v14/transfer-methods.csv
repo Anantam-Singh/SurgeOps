@@ -1,0 +1,29 @@
+data,method,units_wanted,units_sold,units_short,short_pct,fewer_short_pct,fewer_short_worst_network,fewer_short_best_network,units_wasted,wasted_pct,fewer_wasted_pct,trips,km,km_per_trip,units_moved,units_per_trip,sales_saved_per_trip,short_warnings,short_warnings_right_pct
+"Chinese cities, unseen",No transfers,883319,774392,108927,12.33,0,0,0,22845,2.59,0,0,0,,0,,,,
+"Chinese cities, unseen",Old rule and old choice of store,883319,789847,93472,10.58,14.19,9.18,18.43,20811,2.36,8.9,8876,46229.28,5.21,88157,9.93,1.74,,
+"Chinese cities, unseen","Trained alert, old choice of store",883319,786609,96710,10.95,11.22,7.76,14.05,21314,2.41,6.7,6521,34082.22,5.23,58475,8.97,1.87,,
+"Chinese cities, unseen","Forecast, any store that can spare it",883319,815252,68067,7.71,37.51,27,47.27,15563,1.76,31.88,4630,35235.29,7.61,144623,31.24,8.83,193276,90.39
+"Chinese cities, unseen","Forecast, nearest store",883319,815057,68262,7.73,37.33,27.31,47.29,15746,1.78,31.07,4755,33506.85,7.05,147311,30.98,8.55,193687,90.37
+"Chinese cities, unseen","Forecast, fullest store",883319,815280,68039,7.7,37.54,26.99,47.41,15728,1.78,31.15,4386,33798.79,7.71,141617,32.29,9.32,192406,90.28
+"Chinese cities, unseen","Forecast, most worth",883319,815163,68156,7.72,37.43,27.37,47.23,15744,1.78,31.08,4172,31254.03,7.49,136557,32.73,9.77,192929,90.31
+"Chinese cities, unseen","Forecast, most worth, delivery time known",883319,824885,58434,6.62,46.35,40.01,51.12,15734,1.78,31.13,4832,35766.43,7.4,154054,31.88,10.45,71972,74.2
+"Chinese cities, unseen","Forecast, most worth, plus moving food that would spoil",883319,815176,68143,7.71,37.44,27.37,47.25,15842,1.79,30.65,4214,31391.14,7.45,137253,32.57,9.68,192895,90.31
+"Chinese cities, unseen","In the app (most worth, keeps 15% reserve)",883319,815096,68223,7.72,37.37,26.98,47.36,15810,1.79,30.79,3882,29727.24,7.66,130698,33.67,10.49,,
+"Chinese cities, unseen","In the app, approved 1 h later",883319,813927,69392,7.86,36.29,25.39,47.22,15721,1.78,31.18,3360,26302.12,7.83,123766,36.84,11.77,,
+"Chinese cities, unseen","In the app, approved 3 h later",883319,810243,73076,8.27,32.91,20.36,45.09,15748,1.78,31.07,2706,21854.93,8.08,113493,41.94,13.25,,
+"Chinese cities, unseen","In the app, approved 6 h later",883319,804293,79026,8.95,27.45,12.67,44.11,15666,1.77,31.42,2116,17463.21,8.25,97997,46.31,14.13,,
+"Chinese cities, unseen",Knowing the future (can't be beaten),883319,831579,51740,5.86,52.5,47.51,56.36,15131,1.71,33.77,3141,24519.03,7.81,127641,40.64,18.21,68973,100
+"Generated stores, unseen",No transfers,653058,573323,79735,12.21,0,0,0,16908,2.59,0,0,0,,0,,,,
+"Generated stores, unseen",Old rule and old choice of store,653058,588836,64222,9.83,19.46,7.63,34.19,13935,2.13,17.58,3311,22545.73,6.81,81739,24.69,4.69,,
+"Generated stores, unseen","Trained alert, old choice of store",653058,583652,69406,10.63,12.95,2.91,17.64,15228,2.33,9.94,1712,11052.7,6.46,41789,24.41,6.03,,
+"Generated stores, unseen","Forecast, any store that can spare it",653058,609643,43415,6.65,45.55,22.42,69.39,11627,1.78,31.23,1703,14997.71,8.81,118478,69.57,21.33,25648,91.93
+"Generated stores, unseen","Forecast, nearest store",653058,609467,43591,6.67,45.33,21.71,68.22,11753,1.8,30.49,1733,13741.7,7.93,120385,69.47,20.86,25663,92.09
+"Generated stores, unseen","Forecast, fullest store",653058,609779,43279,6.63,45.72,21.98,69.66,11733,1.8,30.61,1619,14323.78,8.85,116250,71.8,22.52,25319,91.97
+"Generated stores, unseen","Forecast, most worth",653058,609563,43495,6.66,45.45,22.02,68.9,11742,1.8,30.55,1444,12505.02,8.66,108848,75.38,25.1,25413,91.8
+"Generated stores, unseen","Forecast, most worth, delivery time known",653058,612146,40912,6.26,48.69,21.54,69.92,11150,1.71,34.05,1833,16253.11,8.87,128505,70.11,21.18,18863,77.95
+"Generated stores, unseen","Forecast, most worth, plus moving food that would spoil",653058,609518,43540,6.67,45.39,22.07,68.73,11864,1.82,29.83,1495,12798.63,8.56,110263,73.75,24.21,25375,91.77
+"Generated stores, unseen","In the app (most worth, keeps 15% reserve)",653058,608792,44266,6.78,44.48,22.22,68.5,11544,1.77,31.72,1451,11684.29,8.05,105556,72.75,24.44,,
+"Generated stores, unseen","In the app, approved 1 h later",653058,608220,44838,6.87,43.77,21.66,68.66,11570,1.77,31.57,1215,9943.66,8.18,100586,82.79,28.72,,
+"Generated stores, unseen","In the app, approved 3 h later",653058,607161,45897,7.03,42.44,21.22,67.94,11720,1.79,30.68,996,8243.76,8.28,94415,94.79,33.97,,
+"Generated stores, unseen","In the app, approved 6 h later",653058,605454,47604,7.29,40.3,19,66.87,11296,1.73,33.19,800,6755.56,8.44,85950,107.44,40.16,,
+"Generated stores, unseen",Knowing the future (can't be beaten),653058,613139,39919,6.11,49.94,21.5,72.02,10700,1.64,36.72,1024,9774.67,9.55,95848,93.6,38.88,17555,100
