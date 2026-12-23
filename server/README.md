@@ -27,10 +27,10 @@ npm run eval:all    # both
 
 It writes `eval/reports/eval-report.md` (scorecard and tables) and `eval-report.json` (every number).
 
-- **Surge detector:** accuracy, precision, recall, F1, ROC-AUC and PR-AUC against labelled surges. Also how many surge events are caught, how quickly, and the false-alarm rate, plus sweeps of the percentage threshold and of the significance check (`minZScore`).
+- **Surge detector:** the trained model, with the old rule beside it: accuracy, precision, recall, F1, ROC-AUC and PR-AUC against labelled surges. Also how many surge events are caught, how quickly, and the false-alarm rate, plus sweeps of the percentage threshold and of the significance check (`minZScore`).
 - **Forecast model:** MAE, RMSE, WAPE, R² and the hit rate. These come from training-and-forecast rounds that move forward through time, scored against three naive forecasts and an oracle that shows the best score achievable.
 
-The evaluation runs the production code itself (`detectSurge()`, and the model's own row builder, training window and model settings). Use `--seed=N` for a different benchmark, `--days=N` for a longer history, and `--weekend-spread=0.15` to give each store its own weekend lift (by default every store sells 1.25x on weekends).
+The evaluation runs the production code itself (`readNetwork()` and `detectWithModel()`, the old rule's `detectSurge()`, and the model's own row builder, training window and model settings). Use `--seed=N` for a different benchmark, `--days=N` for a longer history, and `--weekend-spread=0.15` to give each store its own weekend lift (by default every store sells 1.25x on weekends).
 
 **Daily forecast:** `src/engine/dailyForecast.js` forecasts whole days from a store's recent level and how that weekday usually sells, corrected by a small model taught on other shops. Made the night before, it is 85.1% accurate per store and category on US autumn sales it never saw (84.4% without the model). Check with `node eval/research/r7/daily.js <spring.csv.gz> <summer.csv.gz> <autumn.csv.gz>`. Before festivals, holidays and cricket matches (`data/occasions.json`, add your own) it is raised by an estimate from US shops; `OCCASION_EFFECTS=off` turns that off.
 

@@ -26,7 +26,7 @@ function scorecard({ detector, forecast }) {
     rows.push(["Surge detector", "Precision (alerts that were real surges)", pct(o.precision), grade(o.precision, [0.8, 0.6])]);
     rows.push(["Surge detector", "Recall (surge hours caught)", pct(o.recall), grade(o.recall, [0.8, 0.6])]);
     rows.push(["Surge detector", "F1", pct(o.f1), grade(o.f1, [0.8, 0.6])]);
-    rows.push(["Surge detector", "ROC-AUC (significance score)", num(o.rocAucSignificance, 3), grade(o.rocAucSignificance, [0.9, 0.8])]);
+    rows.push(["Surge detector", "ROC-AUC", num(o.rocAuc, 3), grade(o.rocAuc, [0.9, 0.8])]);
     rows.push(["Surge detector", "Surge events caught (any hour)", pct(detector.events.eventRecall), grade(detector.events.eventRecall, [0.9, 0.75])]);
   }
   if (forecast && !forecast.skipped) {
@@ -43,10 +43,42 @@ function scorecard({ detector, forecast }) {
   return table(["Component", "Metric", "Score", "Verdict"], rows);
 }
 
-function detectorSection(d) {
+/** The alerts production raises, next to the rule they replaced. */
+function trainedSection(d, rule) {
+  const { model: m } = d;
+  const parts = [`## Surge alerts (trained model \`${m.version}\`)\n`];
+  parts.push(`Boosted trees give the chance that a store is surging in a category, from its last hours, what is normal for it, its other categories and the other stores. An alert needs a chance of ${pct(m.alertAt, 0)}, or ${pct(m.bigAt, 0)} when at least ${m.bigUnits} units an hour more than normal are at stake. High and critical alerts, which change prices in the shop, need ${pct(m.sureAt, 0)}. The model was taught on other shops (\`eval/research/r11\`), never on this benchmark's worlds.\n`);
+  parts.push(`Scored ${d.windows.toLocaleString()} store × category × hour windows; it had enough history for ${pct(d.coverage)} of them.\n`);
+  const row = (name, f) => [name, f(d), ...(rule ? [f(rule)] : [])];
+  parts.push(table(
+    ["Metric", "Trained model", ...(rule ? ["Old rule"] : [])],
+    [
+      row("Precision (alerts that were real surges)", (x) => pct(x.overall.precision)),
+      row("Recall (surge hours caught)", (x) => pct(x.overall.recall)),
+      row("F1", (x) => pct(x.overall.f1)),
+      row("Accuracy", (x) => pct(x.overall.accuracy)),
+      row("Surge hours caught / missed / false alarms", (x) => `${x.overall.tp} / ${x.overall.fn} / ${x.overall.fp}`),
+      row("ROC-AUC", (x) => num(x.overall.rocAuc, 3)),
+      row("PR-AUC (avg precision)", (x) => num(x.overall.averagePrecision, 3)),
+      row("Precision outside festivals", (x) => pct(x.ordinaryHours.precision)),
+      row("Recall outside festivals", (x) => pct(x.ordinaryHours.recall)),
+      row("Surges caught in any hour", (x) => pct(x.events.eventRecall)),
+      row("Surges caught in the first hour", (x) => pct(x.events.caughtInFirstHour)),
+      row("False alarms per store per day", (x) => num(x.events.falseAlarmsPerStoreDay, 2)),
+      row("Near misses (+15–45%) wrongly flagged", (x) => pct(x.nearMissFalsePositiveRate)),
+      ...d.bySize.map((b, i) => [`Recall for rises of ${b.label}`, pct(b.recall), ...(rule ? [pct(rule.bySize[i].recall)] : [])]),
+    ]
+  ));
+  parts.push(`\nHigh and critical alerts alone: precision ${pct(d.strongAlerts.precision)}, recall ${pct(d.strongAlerts.recall)}.\n`);
+  parts.push(`Most surge hours here are festival hours, and the festival calendar is one of the model's inputs. The rows outside festivals show what it does without that help.\n`);
+  return parts.join("\n");
+}
+
+function ruleSection(d) {
   const o = d.overall;
   const parts = [];
-  parts.push(`## Surge detector (rule-based: surge ≥ +${d.rule.surgePctThreshold}% and z ≥ ${d.rule.minZScore})\n`);
+  parts.push(`## The old rule, in detail (surge ≥ +${d.rule.surgePctThreshold}% and z ≥ ${d.rule.minZScore})\n`);
+  parts.push(`Still used for stores with less than five days of sales.\n`);
   parts.push(`An alert needs demand to be at least +${d.rule.surgePctThreshold}% above normal **and** at least ${d.rule.minZScore} standard deviations above it, so ordinary random variation doesn't count. "Normal" is the 5-day same-hour median, adjusted for the store's weekend-vs-weekday pattern. A rise that isn't significant in one hour can be confirmed by the last two hours together. As in production, festival and weather multipliers lower the threshold while they apply.\n`);
   parts.push(`Scored ${d.windows.toLocaleString()} store × category × hour windows. The detector could give a verdict for ${pct(d.coverage)} of them (the rest had no baseline history, which counts as "no alert").\n`);
   parts.push(table(
@@ -168,7 +200,7 @@ function forecastSection(f, title) {
 
   if (f.earlyWarning) {
     parts.push(`### Surge early warning (what-if)\n`);
-    parts.push(`Flag "surge next hour" when the forecast is ≥ 1.5× the 5-day normal. Production does not do this today (detection is rule-based per the spec); this measures whether the forecast could warn ahead.\n`);
+    parts.push(`Flag "surge next hour" when the forecast is ≥ 1.5× the 5-day normal. Production does not do this: alerts come from the surge model, and early warnings from how long the stock will last (\`engine/recommender/transferPlanner.js\`).\n`);
     const ew = (name, m) => [name, pct(m.precision), pct(m.recall), pct(m.f1), pct(m.accuracy)];
     parts.push(table(["Flag source", "Precision", "Recall", "F1", "Accuracy"], [ew("ML forecast", f.earlyWarning.model), ew("Last hour persists", f.earlyWarning.lastHourPersistence)]));
     parts.push("");
@@ -196,7 +228,7 @@ function forecastSection(f, title) {
   return parts.join("\n");
 }
 
-function buildMarkdown({ meta, detector, forecast, realForecast }) {
+function buildMarkdown({ meta, detector, rule, forecast, realForecast }) {
   const out = [];
   out.push(`# SurgeOps model evaluation\n`);
   out.push(`Generated ${meta.generatedAt} · model \`${meta.modelVersion}\` · benchmark seed ${meta.seed} · ${meta.days} days × ${meta.stores} stores × 3 categories\n`);
@@ -209,11 +241,12 @@ function buildMarkdown({ meta, detector, forecast, realForecast }) {
   out.push([
     "- **Benchmark data:** seeded synthetic order history with Poisson noise, a daily demand curve, weekend uplift, stores from 0.5× to 8× volume, a 36-hour festival, sunny-weather beverage lifts, and injected events of **known** size. About 65% of events are real surges (+50% to +300%) and 35% are near-miss bumps (+15% to +45%) that must not be flagged.",
     "- **Ground truth:** an hour counts as a surge when true demand is ≥ 1.5× that store's normal for that hour (the spec's \"more than 50%\" rule).",
-    "- **What's tested:** the production code itself: `detectSurge()` from `engine/detectors/ruleBasedDetector.js`, and the forecast model's own row builder, training window and model settings from `engine/ml/demandForecastModel.js`.",
+    "- **What's tested:** the production code itself: `readNetwork()` and `detectWithModel()` for the alerts, `detectSurge()` for the old rule, and the forecast model's own row builder, training window and model settings from `engine/ml/demandForecastModel.js`.",
     "- **No leakage:** the forecaster is always scored on hours after its training cutoff.",
   ].join("\n"));
   out.push("");
-  if (detector) out.push(detectorSection(detector), "");
+  if (detector) out.push(trainedSection(detector, rule), "");
+  if (rule) out.push(ruleSection(rule), "");
   if (forecast) out.push(forecastSection(forecast, "Demand forecast model — synthetic benchmark"), "");
   if (realForecast) out.push(forecastSection(realForecast, "Demand forecast model — your MongoDB orders"), "");
   return out.join("\n");

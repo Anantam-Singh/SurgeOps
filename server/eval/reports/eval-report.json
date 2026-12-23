@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generatedAt": "2026-12-22T23:47:26.872Z",
+    "generatedAt": "2026-12-23T09:10:36.174Z",
     "modelVersion": "gbm_pair_v12",
     "seed": 42,
     "days": 14,
@@ -11,10 +11,127 @@
   "detector": {
     "windows": 5184,
     "coverage": 1,
-    "rule": {
-      "surgePctThreshold": 50,
-      "minZScore": 2.5
+    "overall": {
+      "n": 5184,
+      "positives": 794,
+      "tp": 653,
+      "fp": 135,
+      "tn": 4255,
+      "fn": 141,
+      "accuracy": 0.9467592592592593,
+      "precision": 0.8286802030456852,
+      "recall": 0.8224181360201511,
+      "f1": 0.8255372945638432,
+      "specificity": 0.969248291571754,
+      "falsePositiveRate": 0.030751708428246014,
+      "balancedAccuracy": 0.8958332137959526,
+      "mcc": 0.7941321687513605,
+      "rocAuc": 0.986323967340475,
+      "averagePrecision": 0.957973974441788
     },
+    "bySize": [
+      {
+        "label": "+50–100%",
+        "n": 325,
+        "recall": 0.6953846153846154
+      },
+      {
+        "label": "+100–200%",
+        "n": 354,
+        "recall": 0.8954802259887006
+      },
+      {
+        "label": "+200%+",
+        "n": 115,
+        "recall": 0.9565217391304348
+      }
+    ],
+    "byVolume": [
+      {
+        "label": "< 2 units/h",
+        "n": 692,
+        "precision": 0.8571428571428571,
+        "recall": 0.40384615384615385,
+        "f1": 0.5490196078431373,
+        "falsePositiveRate": 0.011904761904761904
+      },
+      {
+        "label": "2–8 units/h",
+        "n": 2102,
+        "precision": 0.8571428571428571,
+        "recall": 0.8407643312101911,
+        "f1": 0.8488745980707396,
+        "falsePositiveRate": 0.024608501118568233
+      },
+      {
+        "label": "8–25 units/h",
+        "n": 1721,
+        "precision": 0.802675585284281,
+        "recall": 0.9022556390977443,
+        "f1": 0.8495575221238938,
+        "falsePositiveRate": 0.04054982817869416
+      },
+      {
+        "label": "25+ units/h",
+        "n": 669,
+        "precision": 0.8106060606060606,
+        "recall": 0.9727272727272728,
+        "f1": 0.8842975206611571,
+        "falsePositiveRate": 0.044722719141323794
+      }
+    ],
+    "nearMissFalsePositiveRate": 0.10952380952380952,
+    "events": {
+      "surgeEvents": 98,
+      "eventRecall": 0.9081632653061225,
+      "caughtInFirstHour": 0.8163265306122449,
+      "meanDelayHours": 0.12359550561797752,
+      "falseAlarmEpisodes": 89,
+      "falseAlarmsPerStoreDay": 1.2361111111111112
+    },
+    "model": {
+      "version": "surge_gbm_v1",
+      "alertAt": 0.25,
+      "bigAt": 0.1,
+      "bigUnits": 4,
+      "sureAt": 0.5
+    },
+    "strongAlerts": {
+      "n": 5184,
+      "positives": 794,
+      "tp": 463,
+      "fp": 9,
+      "tn": 4381,
+      "fn": 331,
+      "accuracy": 0.9344135802469136,
+      "precision": 0.9809322033898306,
+      "recall": 0.5831234256926953,
+      "f1": 0.731437598736177,
+      "specificity": 0.9979498861047836,
+      "falsePositiveRate": 0.002050113895216401,
+      "balancedAccuracy": 0.7905366558987394,
+      "mcc": 0.7274443921280416
+    },
+    "ordinaryHours": {
+      "n": 4608,
+      "positives": 218,
+      "tp": 182,
+      "fp": 135,
+      "tn": 4255,
+      "fn": 36,
+      "accuracy": 0.962890625,
+      "precision": 0.5741324921135647,
+      "recall": 0.8348623853211009,
+      "f1": 0.6803738317757009,
+      "specificity": 0.969248291571754,
+      "falsePositiveRate": 0.030751708428246014,
+      "balancedAccuracy": 0.9020553384464274,
+      "mcc": 0.674477469971087
+    }
+  },
+  "rule": {
+    "windows": 5184,
+    "coverage": 1,
     "overall": {
       "n": 5184,
       "positives": 794,
@@ -31,8 +148,8 @@
       "balancedAccuracy": 0.7909707200358038,
       "mcc": 0.6324678323216432,
       "rocAuc": 0.8434214754164204,
-      "rocAucSignificance": 0.8573925741466465,
-      "averagePrecision": 0.6226684253987665
+      "averagePrecision": 0.6226684253987665,
+      "rocAucSignificance": 0.8573925741466465
     },
     "bySize": [
       {
@@ -93,6 +210,10 @@
       "meanDelayHours": 0.1590909090909091,
       "falseAlarmEpisodes": 115,
       "falseAlarmsPerStoreDay": 1.5972222222222223
+    },
+    "rule": {
+      "surgePctThreshold": 50,
+      "minZScore": 2.5
     },
     "thresholdSweep": [
       {
@@ -305,7 +426,23 @@
         "f1": 0.6626596543951915,
         "eventRecall": 0.8469387755102041
       }
-    ]
+    ],
+    "ordinaryHours": {
+      "n": 4608,
+      "positives": 218,
+      "tp": 179,
+      "fp": 160,
+      "tn": 4230,
+      "fn": 39,
+      "accuracy": 0.9568142361111112,
+      "precision": 0.528023598820059,
+      "recall": 0.8211009174311926,
+      "f1": 0.6427289048473966,
+      "specificity": 0.9635535307517085,
+      "falsePositiveRate": 0.03644646924829157,
+      "balancedAccuracy": 0.8923272240914506,
+      "mcc": 0.6380813064687356
+    }
   },
   "forecast": {
     "setup": {
@@ -315,7 +452,7 @@
           "trainRows": 4029,
           "availableRows": 4029,
           "testRows": 576,
-          "trainMs": 5361,
+          "trainMs": 5402,
           "mae": 3.4930555555555554
         },
         {
@@ -323,7 +460,7 @@
           "trainRows": 5178,
           "availableRows": 5178,
           "testRows": 576,
-          "trainMs": 5538,
+          "trainMs": 5957,
           "mae": 4.567708333333333
         },
         {
@@ -331,7 +468,7 @@
           "trainRows": 6330,
           "availableRows": 6330,
           "testRows": 576,
-          "trainMs": 5677,
+          "trainMs": 6443,
           "mae": 3.5850694444444446
         },
         {
@@ -339,7 +476,7 @@
           "trainRows": 7482,
           "availableRows": 7482,
           "testRows": 576,
-          "trainMs": 6175,
+          "trainMs": 7569,
           "mae": 3.578125
         }
       ],

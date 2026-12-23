@@ -1,9 +1,15 @@
 /**
  * detectorEval.js
- * Scores the production rule-based surge detector (engine/detectors/
- * ruleBasedDetector.js) against the synthetic world's ground truth.
+ * Scores the surge alerts against the synthetic world's ground truth: the
+ * trained detector that production uses (evaluateDetector), and the rule it
+ * replaced, which still covers stores with under five days of sales (evaluateRule).
  *
- * For every store x category x hour in the scored period we call the real
+ * The trained detector gets what network.service.js gives it: hourly units of
+ * every store, the daily pattern and weekend factors of the last training run
+ * (redone every midnight here, every 30 minutes in production), the festival
+ * calendar and the weather.
+ *
+ * The rule: for every store x category x hour in the scored period we call the real
  * detectSurge() exactly as surge.service does (60-min window, 5-day same-hour
  * median baseline, configured threshold) and compare its verdict to the truth.
  * It is given what production gives it: the orders surge.service fetches, the
@@ -33,6 +39,10 @@ const {
   calculateSurgePercentage,
   calculateSurgeZScore,
 } = require("../src/engine/velocity");
+const { detectWithModel } = require("../src/engine/detectors/trainedDetector");
+const { readNetwork, keyOf } = require("../src/engine/ml/networkReader");
+const { SURGE_MODEL_VERSION } = require("../src/engine/ml/surgeModel");
+const { modelWeekendProfile, festivalMultiplierAt } = require("../src/engine/ml/demandForecastModel");
 const { mergeImpacts } = require("../src/engine/enrichers/recalibrate");
 const { deriveWeatherImpact } = require("../src/engine/enrichers/weatherEnricher");
 const { impactsFromFestivals } = require("../src/engine/enrichers/festivalEnricher");
@@ -51,7 +61,7 @@ function enrichmentAt(world, area, ref, sunnyHours) {
   return { categoryMultipliers: mergeImpacts(deriveWeatherImpact(weather), impactsFromFestivals(festivals)) };
 }
 
-/** Runs the detector over every scored window and returns the raw verdicts. */
+/** The rule's two-window figures. */
 function sustainedStats(orders, category, referenceTime, weekendFactor) {
   const windowMinutes = 60 * SUSTAINED_WINDOWS;
   const { baseline: usual, sampleSize } = calculateBaselineDemand({ orders, category, windowMinutes, referenceTime, weekendFactor });
@@ -77,6 +87,7 @@ function replayRule(x, baseThreshold, minZ) {
 }
 
 /**
+ * Runs the rule over every scored window and returns the raw verdicts.
  * `weekendFactorsAt(area, ref)` replaces the store's weekend factors for the
  * day of `ref` (default: computeWeekendFactors, as surge.service does); the
  * research scripts use it to try other estimators.
@@ -157,17 +168,78 @@ async function collectDetectorSamples(world, { weekendFactorsAt } = {}) {
   return { samples, insufficient };
 }
 
-async function evaluateDetector(world) {
-  const { samples, insufficient } = await collectDetectorSamples(world);
-  return summarize(world, samples, insufficient);
+/** Runs the trained detector over every scored window. `score` is the chance of a surge. */
+function collectTrainedSamples(world) {
+  const { areas, categories, warmupDays, totalHours } = world;
+  const stores = areas.map((a) => ({ id: a._id, city: a.city, area: a }));
+  const festivalsByCity = Object.fromEntries(areas.map((a) => [a.city, world.festivals.filter((f) => f.city === a.city)]));
+  const sunny = new Set();
+  for (const o of world.orders) {
+    if (o.metadata?.weatherAtOrder?.condition === "Clear") sunny.add(`${o.areaId}|${Math.floor((o.placedAt - world.start.getTime()) / HOUR)}`);
+  }
+  // Newest hour first, as the reader wants it: hour h is at index totalHours - 1 - h.
+  const backwards = new Map();
+  for (const a of areas) for (const c of categories) {
+    backwards.set(keyOf(a._id, c), Float64Array.from({ length: totalHours }, (_, i) => world.units.get(`${a._id}|${c}|${totalHours - 1 - i}`) ?? 0));
+  }
+
+  const samples = [];
+  let profile = null;
+  for (let h = warmupDays * 24; h < totalHours; h++) {
+    const now = world.hourStart(h + 1);
+    if (!profile || now.getHours() === 0) {
+      const orders = world.orders.filter((o) => o.placedAt < now && o.placedAt >= now - (PROFILE_DAYS + 8) * DAY);
+      const plain = Object.fromEntries(areas.map((a) => [a._id, computeWeekendFactors(orders.filter((o) => o.areaId === a._id), { referenceTime: now })]));
+      profile = modelWeekendProfile({ areas, orders, categories, festivalsByCity, now: now.getTime(), weekendFactorsByArea: plain });
+    }
+    const readings = readNetwork({
+      stores,
+      units: new Map([...backwards].map(([key, u]) => [key, u.subarray(totalHours - 1 - h)])),
+      known: new Map(areas.map((a) => [a._id, h + 1])),
+      now,
+      profile,
+      festivalAt: (store, category, at) => festivalMultiplierAt(festivalsByCity[store.city], category, at),
+      weatherFor: (store, category) => {
+        const impact = deriveWeatherImpact(sunny.has(`${store.id}|${h}`) ? { condition: "Clear" } : null);
+        return impact?.category === category ? impact.multiplier : 1;
+      },
+    });
+    for (const area of areas) for (const category of categories) {
+      const t = world.truth.get(`${area._id}|${category}|${h}`);
+      const reading = readings.get(keyOf(area._id, category));
+      const result = reading && detectWithModel({ reading, area, category, cfg: DEFAULT_CONFIG });
+      samples.push({
+        areaId: area._id, scale: area.scale, category, h, truth: t.isSurge, multiplier: t.multiplier, eventId: t.eventId, festival: t.festival, normal: t.normal,
+        predicted: Boolean(result?.surgeDetected), score: result?.chance ?? -Infinity, severity: result?.severity ?? null, noVerdict: !result,
+      });
+    }
+  }
+  return samples;
 }
 
-function summarize(world, samples, insufficient) {
+/** The alerts production raises. */
+function evaluateDetector(world) {
+  const samples = collectTrainedSamples(world);
+  const { alertAt, bigAt, bigUnits, sureAt } = require("../src/engine/ml/surge-models.json");
+  // High and critical alerts change prices in the shop, so their precision counts apart.
+  const strong = samples.map((x) => ({ ...x, predicted: x.severity === "high" || x.severity === "critical" }));
+  return {
+    ...summary(world, samples, samples.filter((x) => x.noVerdict).length),
+    model: { version: SURGE_MODEL_VERSION, alertAt, bigAt, bigUnits, sureAt },
+    strongAlerts: classificationMetrics(strong),
+    ordinaryHours: classificationMetrics(samples.filter((x) => !x.festival)),
+  };
+}
+
+async function evaluateRule(world) {
+  const { samples, insufficient } = await collectDetectorSamples(world);
+  return { ...summarize(world, samples, insufficient), ordinaryHours: classificationMetrics(samples.filter((x) => !x.festival)) };
+}
+
+/** Scores that need nothing but verdicts and a ranking. */
+function summary(world, samples, insufficient) {
   const overall = classificationMetrics(samples);
   const auc = rocAuc(samples);
-  // Same ranking test using the significance score instead of the surge %.
-  const aucZ = rocAuc(samples.map((x) => ({ truth: x.truth, score: x.zScore ?? -Infinity })));
-  const minZ = DEFAULT_CONFIG.defaults.minZScore;
   const ap = averagePrecision(samples);
 
   // Recall by true surge size, and false-alarm rate by store volume.
@@ -226,6 +298,31 @@ function summarize(world, samples, insufficient) {
     }
   }
   const storeDays = world.areas.length * (world.days - world.warmupDays);
+  return {
+    windows: samples.length,
+    coverage: 1 - insufficient / samples.length,
+    overall: { ...overall, rocAuc: auc, averagePrecision: ap },
+    bySize,
+    byVolume,
+    nearMissFalsePositiveRate: nearMissFpr,
+    events: {
+      surgeEvents: surgeEvents.length,
+      eventRecall,
+      caughtInFirstHour: firstHourRate,
+      meanDelayHours: detected.length ? detected.reduce((a, c) => a + c.delayH, 0) / detected.length : null,
+      falseAlarmEpisodes: falseEpisodes,
+      falseAlarmsPerStoreDay: falseEpisodes / storeDays,
+    },
+  };
+}
+
+/** The rule's scores, plus how it would do at other settings. */
+function summarize(world, samples, insufficient) {
+  const base = summary(world, samples, insufficient);
+  const surgeEvents = world.events.filter((e) => e.kind === "surge");
+  // Same ranking test using the significance score instead of the surge %.
+  const aucZ = rocAuc(samples.map((x) => ({ truth: x.truth, score: x.zScore ?? -Infinity })));
+  const minZ = DEFAULT_CONFIG.defaults.minZScore;
 
   // The replay must reproduce the detector's own verdicts, or the what-if
   // tables below would describe a different rule.
@@ -250,25 +347,13 @@ function summarize(world, samples, insufficient) {
   });
 
   return {
-    windows: samples.length,
-    coverage: 1 - insufficient / samples.length,
+    ...base,
     rule: { surgePctThreshold: DEFAULT_CONFIG.defaults.surgePctThreshold, minZScore: minZ },
-    overall: { ...overall, rocAuc: auc, rocAucSignificance: aucZ, averagePrecision: ap },
-    bySize,
-    byVolume,
-    nearMissFalsePositiveRate: nearMissFpr,
-    events: {
-      surgeEvents: surgeEvents.length,
-      eventRecall,
-      caughtInFirstHour: firstHourRate,
-      meanDelayHours: detected.length ? detected.reduce((a, c) => a + c.delayH, 0) / detected.length : null,
-      falseAlarmEpisodes: falseEpisodes,
-      falseAlarmsPerStoreDay: falseEpisodes / storeDays,
-    },
+    overall: { ...base.overall, rocAucSignificance: aucZ },
     thresholdSweep: sweep,
     bestThreshold: best,
     significanceSweep: zSweep,
   };
 }
 
-module.exports = { evaluateDetector, collectDetectorSamples, summarize };
+module.exports = { evaluateDetector, evaluateRule, collectTrainedSamples, collectDetectorSamples, summarize };

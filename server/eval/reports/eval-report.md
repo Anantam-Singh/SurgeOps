@@ -1,17 +1,17 @@
 # SurgeOps model evaluation
 
-Generated 2026-12-22T23:47:26.872Z · model `gbm_pair_v12` · benchmark seed 42 · 14 days × 8 stores × 3 categories
+Generated 2026-12-23T09:10:36.174Z · model `gbm_pair_v12` · benchmark seed 42 · 14 days × 8 stores × 3 categories
 
 ## Scorecard (synthetic benchmark with known surges)
 
 | Component | Metric | Score | Verdict |
 | --- | --- | --- | --- |
-| Surge detector | Accuracy | 91.1% | fair |
-| Surge detector | Precision (alerts that were real surges) | 75.4% | fair |
-| Surge detector | Recall (surge hours caught) | 61.8% | fair |
-| Surge detector | F1 | 68.0% | fair |
-| Surge detector | ROC-AUC (significance score) | 0.857 | fair |
-| Surge detector | Surge events caught (any hour) | 89.8% | fair |
+| Surge detector | Accuracy | 94.7% | fair |
+| Surge detector | Precision (alerts that were real surges) | 82.9% | good |
+| Surge detector | Recall (surge hours caught) | 82.2% | good |
+| Surge detector | F1 | 82.6% | good |
+| Surge detector | ROC-AUC | 0.986 | good |
+| Surge detector | Surge events caught (any hour) | 90.8% | good |
 | Demand forecast (ML) | Forecast accuracy (1 − WAPE) | 72.8% | fair |
 | Demand forecast (ML) | Hit rate (within ±20% or ±2 units) | 67.7% | fair |
 | Demand forecast (ML) | R² | 0.789 | fair |
@@ -24,10 +24,42 @@ Verdicts are rough rules of thumb for hourly retail demand, not formal standards
 
 - **Benchmark data:** seeded synthetic order history with Poisson noise, a daily demand curve, weekend uplift, stores from 0.5× to 8× volume, a 36-hour festival, sunny-weather beverage lifts, and injected events of **known** size. About 65% of events are real surges (+50% to +300%) and 35% are near-miss bumps (+15% to +45%) that must not be flagged.
 - **Ground truth:** an hour counts as a surge when true demand is ≥ 1.5× that store's normal for that hour (the spec's "more than 50%" rule).
-- **What's tested:** the production code itself: `detectSurge()` from `engine/detectors/ruleBasedDetector.js`, and the forecast model's own row builder, training window and model settings from `engine/ml/demandForecastModel.js`.
+- **What's tested:** the production code itself: `readNetwork()` and `detectWithModel()` for the alerts, `detectSurge()` for the old rule, and the forecast model's own row builder, training window and model settings from `engine/ml/demandForecastModel.js`.
 - **No leakage:** the forecaster is always scored on hours after its training cutoff.
 
-## Surge detector (rule-based: surge ≥ +50% and z ≥ 2.5)
+## Surge alerts (trained model `surge_gbm_v1`)
+
+Boosted trees give the chance that a store is surging in a category, from its last hours, what is normal for it, its other categories and the other stores. An alert needs a chance of 25%, or 10% when at least 4 units an hour more than normal are at stake. High and critical alerts, which change prices in the shop, need 50%. The model was taught on other shops (`eval/research/r11`), never on this benchmark's worlds.
+
+Scored 5,184 store × category × hour windows; it had enough history for 100.0% of them.
+
+| Metric | Trained model | Old rule |
+| --- | --- | --- |
+| Precision (alerts that were real surges) | 82.9% | 75.4% |
+| Recall (surge hours caught) | 82.2% | 61.8% |
+| F1 | 82.6% | 68.0% |
+| Accuracy | 94.7% | 91.1% |
+| Surge hours caught / missed / false alarms | 653 / 141 / 135 | 491 / 303 / 160 |
+| ROC-AUC | 0.986 | 0.843 |
+| PR-AUC (avg precision) | 0.958 | 0.623 |
+| Precision outside festivals | 57.4% | 52.8% |
+| Recall outside festivals | 83.5% | 82.1% |
+| Surges caught in any hour | 90.8% | 89.8% |
+| Surges caught in the first hour | 81.6% | 79.6% |
+| False alarms per store per day | 1.24 | 1.60 |
+| Near misses (+15–45%) wrongly flagged | 11.0% | 10.7% |
+| Recall for rises of +50–100% | 69.5% | 34.8% |
+| Recall for rises of +100–200% | 89.5% | 75.7% |
+| Recall for rises of +200%+ | 95.7% | 95.7% |
+
+High and critical alerts alone: precision 98.1%, recall 58.3%.
+
+Most surge hours here are festival hours, and the festival calendar is one of the model's inputs. The rows outside festivals show what it does without that help.
+
+
+## The old rule, in detail (surge ≥ +50% and z ≥ 2.5)
+
+Still used for stores with less than five days of sales.
 
 An alert needs demand to be at least +50% above normal **and** at least 2.5 standard deviations above it, so ordinary random variation doesn't count. "Normal" is the 5-day same-hour median, adjusted for the store's weekend-vs-weekday pattern. A rise that isn't significant in one hour can be confirmed by the last two hours together. As in production, festival and weather multipliers lower the threshold while they apply.
 
@@ -143,7 +175,7 @@ Negative bias during surges means the model under-forecasts exactly when the tra
 
 ### Surge early warning (what-if)
 
-Flag "surge next hour" when the forecast is ≥ 1.5× the 5-day normal. Production does not do this today (detection is rule-based per the spec); this measures whether the forecast could warn ahead.
+Flag "surge next hour" when the forecast is ≥ 1.5× the 5-day normal. Production does not do this: alerts come from the surge model, and early warnings from how long the stock will last (`engine/recommender/transferPlanner.js`).
 
 | Flag source | Precision | Recall | F1 | Accuracy |
 | --- | --- | --- | --- | --- |

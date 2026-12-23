@@ -31,7 +31,7 @@ const OUT_DIR = path.resolve(__dirname, "..", args.out || "eval/reports");
 const { buildWorld, mulberry32 } = require("./syntheticWorld");
 const reseed = () => { Math.random = mulberry32(SEED + 7); };
 
-const { evaluateDetector } = require("./detectorEval");
+const { evaluateDetector, evaluateRule } = require("./detectorEval");
 const { evaluateForecastSynthetic, evaluateForecastHoldout } = require("./forecastEval");
 const { buildMarkdown, scorecard } = require("./report");
 const { MODEL_VERSION } = require("../src/engine/ml/demandForecastModel");
@@ -75,7 +75,8 @@ async function main() {
 
     reseed();
     log("Scoring surge detector…");
-    result.detector = await evaluateDetector(world);
+    result.detector = evaluateDetector(world);
+    result.rule = await evaluateRule(world);
 
     reseed();
     log("Backtesting demand forecast model (rolling origin)…");
