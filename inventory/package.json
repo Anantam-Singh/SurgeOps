@@ -1,0 +1,14 @@
+{
+  "name": "stockroom",
+  "private": true,
+  "description": "Stockroom: stock, orders and workers for a chain of small warehouses",
+  "config": {
+    "port": 3100,
+    "makesKey": true
+  },
+  "scripts": {
+    "setup": "node app.mjs setup",
+    "dev": "node app.mjs dev",
+    "test": "npm --prefix server test && npm --prefix client test"
+  }
+}

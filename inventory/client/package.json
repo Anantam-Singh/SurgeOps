@@ -1,0 +1,20 @@
+{
+  "name": "stockroom-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3100 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port=3100",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.4",
+    "vite": "^6.4.3"
+  }
+}
