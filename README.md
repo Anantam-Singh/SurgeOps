@@ -4,6 +4,23 @@ SurgeOps monitors live order flow across a network of quick-commerce fulfillment
 detects localized demand surges in real time, and recommends inventory transfers between stores — each
 recommendation driven by a trained ML demand forecast and explained in plain language by an AI reasoning layer.
 
+It works with two companion apps, each with its own website and server:
+
+| App | Website | Server | What it does |
+|---|---|---|---|
+| **SurgeOps** (`server/`, `client/`) | http://localhost:3000 | :5000 | finds surges, forecasts demand, suggests transfers |
+| **Stockroom** ([`inventory/`](inventory/README.md)) | http://localhost:3100 | :5100 | owns products, stock and orders |
+| **Jhatpat** ([`shop/`](shop/README.md)) | http://localhost:3200 | :5200 | the shop people order from |
+
+```
+ shopper ──order──▶ Jhatpat ──order──▶ Stockroom ──orders, stock──▶ SurgeOps
+                       ▲                   ▲                           │
+                       │                   └──── approved transfers ───┤
+                       └──────────── surges: limits and prices ────────┘
+```
+
+Each app keeps working when another is down. SurgeOps also still works alone.
+
 📘 **New to the codebase?** Read [`docs/SurgeOps_Complete_Guide.pdf`](docs/SurgeOps_Complete_Guide.pdf) —
 a beginner-friendly walkthrough of every component, with interview-style Q&A for every concept used.
 
@@ -18,6 +35,9 @@ a beginner-friendly walkthrough of every component, with interview-style Q&A for
 │       ├── middleware/  auth guard, error handler, request logger, hooks registry
 │       └── scripts/     seed, baseline backfill
 ├── client/          React 19 + Vite + Tailwind CSS 4 frontend
+├── inventory/       Stockroom: server/ and client/
+├── shop/            Jhatpat: server/ and client/
+├── scripts/         setup and dev for all three apps
 └── docs/            project guide + report PDFs
 ```
 
@@ -26,8 +46,8 @@ a beginner-friendly walkthrough of every component, with interview-style Q&A for
 | Auth | `server/src/modules/auth`, `users` | Google/GitHub OAuth + email and password sign-in; JWT sessions; every account's data is fully isolated |
 | Areas | `server/src/modules/areas` | Per-account fulfillment centers with geo, capacity, per-category stock |
 | Orders | `server/src/modules/orders` | Immutable order event stream; server-side pricing from the shared catalog |
-| Surge detection | `server/src/engine/detectors`, `engine/velocity.js` | Rule-based: current-window demand vs. 5-day same-hour median per area × category, adjusted for each store's weekend-vs-weekday pattern; alerts when it is ≥ the threshold (default +50%) **and** statistically significant (z ≥ 2.5 for the last hour, or for the last two hours together), so random variation at quiet stores doesn't alert |
-| ML forecasting | `server/src/engine/ml` | Gradient boosting + Poisson GLM ensemble (pure JS, no ML dependencies) trained on 14 days of order history; predicts next-hour demand with a calibrated confidence + feature importance. Each store's normal demand, its weekend lift and the hourly pattern all stores share are estimated with surge hours and festivals taken out, the boosters learn each hour as a multiple of that normal level (so small and big stores share what they learn) and see how each of the last three hours ran against it, each training run picks the calm-hour blend that best forecast its latest 48 hours, and a surge-tuned booster takes over while a surge runs. Why this model: `docs/ML_Model_Decision_Log.pdf` |
+| Surge detection | `server/src/engine/detectors`, `engine/velocity.js` | Rule-based: current-window demand vs. 5-day same-hour median per area × category (at least 2 units an hour, so quiet nights don't raise alerts over one basket), adjusted for each store's weekend-vs-weekday pattern; alerts when it is ≥ the threshold (default +50%) **and** statistically significant (z ≥ 2.5 for the last hour, or for the last two hours together), so random variation at quiet stores doesn't alert |
+| ML forecasting | `server/src/engine/ml` | Two gradient boosting models, averaged (pure JS, no ML dependencies), trained on 14 days of order history: one forecasts the median, which is best in ordinary hours, the other the mean, which is best in busy ones. They predict next-hour demand with a calibrated confidence and feature importance. Each store's normal demand, its weekend lift and the hourly pattern all stores share are estimated with surge hours and festivals taken out. The boosters learn each hour as a multiple of that normal level, so small and big stores share what they learn, and see how the last three hours and this weekday compare with normal. Each forecast is averaged with the same pair taught on other shops (216 quick-delivery stores and US supermarkets, `shared-models.json`). Chosen by testing on real sales: [`server/eval/research`](server/eval/research/README.md). Earlier decisions: `docs/ML_Model_Decision_Log.pdf` |
 | Recommendations | `server/src/modules/recommendations`, `engine/recommender` | Best-source transfer matching (surplus, distance, perishability) sized by the ML forecast; accepting one moves real stock |
 | AI reasoning | `server/src/ai` | Gemini / OpenAI / deterministic offline provider — every recommendation always gets a grounded explanation |
 | Enrichment | `server/src/engine/enrichers` | Weather + festival demand multipliers, cron-scheduled recalibration |
@@ -41,7 +61,30 @@ a beginner-friendly walkthrough of every component, with interview-style Q&A for
 4. A `surge.detected` hook auto-generates a recommendation: snapshot deficit vs. ML-predicted next-window demand → best transfer source → AI rationale.
 5. Accepting a recommendation (`PATCH /api/recommendations/:id/status`) atomically shifts capacity **and** category stock between the two stores.
 
-## Setup
+## Run all three apps
+
+Requirements: Node.js 22 or newer, and MongoDB running on this computer (or put a connection string in `server/.env` and
+`inventory/server/.env` with a different database name in each).
+
+```bash
+npm run setup     # installs everything, writes the .env files, loads demo data
+npm run dev       # starts all six programs; Ctrl+C stops them
+npm run rush      # optional: a burst of real orders through the shop, to set off a surge
+npm test          # every server's tests
+```
+
+| Sign in to | with |
+|---|---|
+| SurgeOps | demo@surgeops.local / surgeops-demo |
+| Stockroom | manager@stockroom.local / stockroom-demo |
+| Jhatpat | no sign-in |
+
+Online payment needs your own free Razorpay test keys: see [shop/README.md](shop/README.md#taking-online-payments).
+
+The demo's sales history comes from real supermarket baskets: see
+[server/data/grocery-history](server/data/grocery-history/README.md).
+
+## Run SurgeOps alone
 
 Requirements: Node.js ≥ 18, a MongoDB connection string (Atlas free tier works).
 
@@ -51,7 +94,8 @@ cd server
 cp .env.example .env        # then fill in MONGO_URI (and optionally OAuth keys — see below)
 npm install
 npm run seed:reset          # demo data: 3 areas, 6 products, 5 days of order history
-npm run demo:data           # optional, before a demo: 6 stores, 15 days of history and live surges
+npm run demo:data           # optional, before a demo: 6 stores, 3 weeks of real sales and live surges.
+                            # Replaces the orders and alerts of the demo account's stores
 npm run dev                 # http://localhost:5000
 
 # 2. Frontend (separate terminal)
@@ -123,6 +167,7 @@ GET   /api/recommendations          transfer recommendations
 PATCH /api/recommendations/:id/status   accepted | rejected | executed
 GET   /api/analytics/area-demand    live per-area×category demand vs baseline
 GET   /api/analytics/velocity-curve?areaId=   hourly demand time series
+GET   /api/analytics/daily-forecast           today's and tomorrow's expected units per area×category, against stock
 GET   /api/ml/status                model state   POST /api/ml/train  manual retrain
 ```
 
@@ -143,3 +188,7 @@ GET   /api/ml/status                model state   POST /api/ml/train  manual ret
 ## License
 
 [MIT](LICENSE)
+
+## Publishing
+
+[docs/PUBLISHING.md](docs/PUBLISHING.md) has the steps for putting all three apps and their database online.

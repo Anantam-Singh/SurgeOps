@@ -1,0 +1,11 @@
+{
+  "name": "surgeops-suite",
+  "private": true,
+  "description": "SurgeOps, Stockroom (inventory) and Jhatpat (shop)",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "rush": "npm --prefix shop/server run rush --",
+    "test": "npm --prefix server test && npm --prefix inventory test && npm --prefix shop test"
+  }
+}

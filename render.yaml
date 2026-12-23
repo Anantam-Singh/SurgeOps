@@ -1,0 +1,36 @@
+# Hosting on Render (https://render.com/docs/blueprint-spec). Render asks for every
+# value marked "sync: false" when you create the Blueprint.
+services:
+  - type: web
+    name: surgeops
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm --prefix server ci --omit=dev && npm --prefix client ci --include=dev && npm --prefix client run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Kolkata
+      # From MongoDB Atlas, ending in /surgeops_network
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # The same long random text in Stockroom, Jhatpat and SurgeOps.
+      - key: INTEGRATION_KEY
+        sync: false
+      # Stockroom's address
+      - key: INVENTORY_API_URL
+        sync: false
+      # This app's own address
+      - key: CLIENT_URL
+        sync: false
+      # The same address again
+      - key: SERVER_BASE_URL
+        sync: false
+      # Retraining is slow on a free server, so every six hours.
+      - key: RECALIBRATION_CRON
+        value: "0 */6 * * *"
