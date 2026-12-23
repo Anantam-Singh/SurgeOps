@@ -5,12 +5,26 @@
 
 const mongoose = require("mongoose");
 
+const optionSchema = new mongoose.Schema({ areaId: String, units: Number, distanceKm: Number, salesSaved: Number }, { _id: false });
+
 const reasonSchema = new mongoose.Schema(
   {
     sourceSurplusUnits: { type: Number },
     targetDeficitUnits: { type: Number },
     distanceKm: { type: Number },
     perishableRisk: { type: String, enum: ["low", "medium", "high"] },
+    // From engine/recommender/transferPlanner.js. "Sales" are units expected over the next `planHours`.
+    planHours: { type: Number },
+    targetStock: { type: Number },
+    targetSales: { type: Number },
+    hoursLeft: { type: Number }, // until the shelf is empty; null if it should last
+    chanceShort: { type: Number },
+    sourceStock: { type: Number },
+    sourceSales: { type: Number },
+    salesSaved: { type: Number }, // at the receiving store, less what the sender loses
+    salesLost: { type: Number }, // that the sender may lose itself; already taken off salesSaved
+    wasteAvoided: { type: Number },
+    otherOptions: { type: [optionSchema], default: undefined },
   },
   { _id: false }
 );
@@ -38,7 +52,7 @@ const mlPredictionSchema = new mongoose.Schema(
 
 const recommendationSchema = new mongoose.Schema(
   {
-    alertId: { type: String, required: true, index: true }, // ref -> SurgeAlerts
+    alertId: { type: String, default: null, index: true }, // ref -> SurgeAlerts; null if the store runs short without a surge
     targetAreaId: { type: String, required: true },
     sourceAreaId: { type: String, default: null }, // null if no source area found (§7 procurement hook)
     sku: { type: String, required: true },
@@ -50,7 +64,7 @@ const recommendationSchema = new mongoose.Schema(
     confidence: { type: Number, min: 0, max: 1, default: null },
     status: {
       type: String,
-      // expired: the surge ended before anyone decided
+      // expired: no longer needed before anyone decided
       enum: ["suggested", "accepted", "rejected", "executed", "expired"],
       default: "suggested",
     },

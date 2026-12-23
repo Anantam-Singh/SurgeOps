@@ -11,6 +11,7 @@ const AIProvider = require("./aiProvider.interface");
  */
 class OfflineProvider extends AIProvider {
   async generateRationale(context) {
+    if (context.outlook) return { rationale: explainOutlook(context), confidence: context.outlook.chanceShort };
     const {
       area,
       category,
@@ -53,6 +54,25 @@ class OfflineProvider extends AIProvider {
 
     return { rationale: sentences.join(" "), confidence: mlForecast?.confidence ?? 0.6 };
   }
+}
+
+/** For a suggestion of engine/recommender/transferPlanner.js. */
+function explainOutlook({ area, category, transferQty, outlook: o }) {
+  const left = o.targetStock > 0 ? `has ${count(o.targetStock)} of ${category} left` : `is out of ${category}`;
+  const until =
+    o.targetStock <= 0 ? "" : o.hoursLeft === null ? ", so it may run short" : `, so it would run out in about ${o.hoursLeft} ${o.hoursLeft === 1 ? "hour" : "hours"}`;
+  const sentences = [`${area} ${left} and should sell about ${o.targetSales} in the next ${o.planHours} hours${o.surge ? " during this surge" : ""}${until}.`];
+  if (transferQty > 0 && o.sourceName) {
+    const own = `${o.sourceName} has ${o.sourceStock} and should sell about ${o.sourceSales} itself`;
+    const keeps = o.sourceStock - transferQty;
+    // Sometimes a likely sale there is worth a doubtful one here. Say so.
+    sentences.push(keeps >= o.sourceSales || !(o.salesLost >= 1) ? `${own}, so it can send ${transferQty}.` : `${own}. Sending ${transferQty} leaves it ${keeps}, which may cost it about ${o.salesLost} ${o.salesLost === 1 ? "sale" : "sales"}.`);
+    const waste = o.wasteAvoided >= 1 ? ` and keep about ${count(o.wasteAvoided)} from going to waste` : "";
+    sentences.push(`That should save about ${o.salesSaved} ${o.salesSaved === 1 ? "sale" : "sales"}${o.salesLost >= 1 ? " in all" : ""}${waste}, for a trip of ${o.distanceKm} km.`);
+  } else {
+    sentences.push(`No other store can spare any, so order about ${count(o.targetDeficitUnits)} from your supplier.`);
+  }
+  return sentences.join(" ");
 }
 
 const count = (n) => `${n} ${n === 1 ? "unit" : "units"}`;

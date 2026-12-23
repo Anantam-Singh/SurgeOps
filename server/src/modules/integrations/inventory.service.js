@@ -77,17 +77,9 @@ async function syncStock({ stores, products }) {
   }
 
   lastStockSyncAt = new Date();
+  // Stock changed, so a store may now run short, or no longer: plan transfers again.
+  surgeService.queueDetection(ownerId);
   return { stores: stores.length, products: products.length };
-}
-
-// Detection runs one at a time: two overlapping runs for the same store could
-// each see "no open alert" and open two.
-let detectionQueue = Promise.resolve();
-function queueDetection(areaId, categories) {
-  detectionQueue = detectionQueue
-    .then(() => surgeService.runDetectionForOrder({ areaId, items: categories.map((category) => ({ category })) }))
-    .catch((err) => console.error(`Surge detection failed for area ${areaId}:`, err.message));
-  return detectionQueue;
 }
 
 function validateOrder(order, areaByStore) {
@@ -106,7 +98,8 @@ async function ingestOrders({ orders }) {
   if (!Array.isArray(orders) || orders.length > 200) {
     throw new AppError("VALIDATION_ERROR", "orders must be an array of at most 200", 400);
   }
-  const areas = await areaRepository.findLinked(await getOwnerId());
+  const ownerId = await getOwnerId();
+  const areas = await areaRepository.findLinked(ownerId);
   const areaByStore = new Map(areas.map((a) => [a.inventoryStoreId, a]));
 
   const accepted = [];
@@ -135,7 +128,7 @@ async function ingestOrders({ orders }) {
     order.items.forEach((i) => touched.get(areaId).add(i.category));
   }
 
-  for (const [areaId, categories] of touched) queueDetection(areaId, [...categories]);
+  for (const [areaId, categories] of touched) surgeService.queueDetection(ownerId, areaId, categories);
   return { accepted, rejected };
 }
 
@@ -147,10 +140,11 @@ async function withdrawOrders({ orderIds }) {
   if (!Array.isArray(orderIds) || orderIds.length > 200 || !orderIds.every((id) => typeof id === "string")) {
     throw new AppError("VALIDATION_ERROR", "orderIds must be an array of at most 200 ids", 400);
   }
-  const areaIds = (await areaRepository.findLinked(await getOwnerId())).map((a) => a._id.toString());
+  const ownerId = await getOwnerId();
+  const areaIds = (await areaRepository.findLinked(ownerId)).map((a) => a._id.toString());
   for (const id of orderIds) {
     const order = await orderRepository.removeExternal(id, areaIds);
-    if (order) queueDetection(order.areaId, [...new Set(order.items.map((i) => i.category))]);
+    if (order) surgeService.queueDetection(ownerId, order.areaId, order.items.map((i) => i.category));
   }
   return { withdrawn: orderIds };
 }
@@ -206,23 +200,20 @@ async function getStatus(ownerId) {
 }
 
 /**
- * Orders are what trigger detection, so a store that goes quiet would keep its
- * alert open forever, and the shop would keep limiting those items. Re-check
- * open alerts every minute.
+ * Orders trigger detection, so a store that goes quiet would keep its alert
+ * open forever, and the shop would keep limiting those items. What a store is
+ * about to sell also changes with the time of day. So check everything every minute.
  */
-async function recheckOpenAlerts() {
+async function checkLinkedStores() {
   const user = await userRepository.findByEmail(INTEGRATION_ACCOUNT_EMAIL);
   if (!user) return;
-  const areaIds = (await areaRepository.findLinked(user._id.toString())).map((a) => a._id.toString());
-  if (areaIds.length === 0) return;
-  for (const alert of await surgeRepository.findAll({ areaId: areaIds, status: "open" })) {
-    await queueDetection(alert.areaId, [alert.category]);
-  }
+  const ownerId = user._id.toString();
+  if ((await areaRepository.findLinked(ownerId)).length > 0) await surgeService.checkAllStores(ownerId);
 }
 
 function startAlertSweep() {
   setInterval(() => {
-    recheckOpenAlerts().catch((err) => console.error("Open alert re-check failed:", err.message));
+    checkLinkedStores().catch((err) => console.error("Checking the stores failed:", err.message));
   }, SWEEP_MS).unref();
 }
 

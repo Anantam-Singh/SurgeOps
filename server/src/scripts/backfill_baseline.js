@@ -1,7 +1,7 @@
 /**
  * backfill_baseline.js
  * Generates realistic multi-day order history for one account's own areas —
- * without this, the rule-based surge detector (engine/detectors/ruleBasedDetector.js)
+ * without this, the surge detector (engine/ml/networkReader.js, engine/detectors)
  * always throws INSUFFICIENT_BASELINE, no matter how big a demand burst you
  * inject, because it has nothing from prior days to compare "current" against.
  * Only demo@surgeops.local gets this automatically from scripts/seed.js — any

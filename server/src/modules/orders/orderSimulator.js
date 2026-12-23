@@ -134,7 +134,7 @@ function buildBurst({
  * burst.
  *
  * Without this a freshly-simulated store has no history, the baseline median is
- * 0, and engine/detectors/ruleBasedDetector.js refuses to call anything a surge
+ * 0, and the surge detector refuses to call anything a surge
  * (INSUFFICIENT_BASELINE) — so a spike alone can look like it "did nothing".
  * Laying down ordinary trading first is what makes the store a *working* one:
  * the burst then reads as a genuine multiple of a real baseline.

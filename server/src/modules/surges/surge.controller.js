@@ -2,6 +2,7 @@ const surgeService = require("./surge.service");
 const surgeRepository = require("./surge.repository");
 const areaService = require("../areas/area.service");
 const AppError = require("../../middleware/AppError");
+const { SURGE_MODEL_VERSION } = require("../../engine/ml/surgeModel");
 
 // req.userId comes from requireAuth (see surge.route.js) — every call here is scoped to it.
 
@@ -9,9 +10,9 @@ async function detectManual(req, res, next) {
   try {
     const { areaId, windowMinutes, strategy } = req.body;
 
-    // Only one detector exists; "rule_based_v1" is still accepted as an alias so
-    // existing clients keep working after the v2 (significance-checked) rule.
-    if (strategy && !["rule_based_v1", "rule_based_v2"].includes(strategy)) {
+    // The server picks the detector itself; the old names are still accepted so
+    // that existing clients keep working.
+    if (strategy && !["rule_based_v1", "rule_based_v2", SURGE_MODEL_VERSION].includes(strategy)) {
       throw new AppError("VALIDATION_ERROR", `Unsupported strategy: ${strategy}`, 400);
     }
 

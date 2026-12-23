@@ -1,8 +1,8 @@
 const AIProvider = require("./aiProvider.interface");
 
-const SYSTEM_PROMPT = `You are explaining a demand surge and stock rebalancing recommendation.
+const SYSTEM_PROMPT = `You are explaining to a store owner why stock should move from one store to another.
 Rules:
-- Explain the surge in one short paragraph.
+- Explain in one short paragraph of plain words why the store will run short, during a surge if there is one.
 - Reference only numbers present in the provided context. Never invent figures.
 - State the recommended action and its expected effect.
 - Keep it under 80 words.`;

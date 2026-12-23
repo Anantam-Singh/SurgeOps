@@ -25,7 +25,7 @@ const surgeAlertSchema = new mongoose.Schema(
       enum: ["open", "acknowledged", "resolved"],
       default: "open",
     },
-    detectorStrategy: { type: String, default: "rule_based_v1" }, // supports A/B of detectors
+    detectorStrategy: { type: String, default: "rule_based_v1" }, // surge_gbm_v1 (trained) or rule_based_v2
     schemaVersion: { type: Number, default: 1 },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
     detectedAt: { type: Date, default: Date.now },

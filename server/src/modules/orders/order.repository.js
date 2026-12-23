@@ -33,6 +33,25 @@ async function dailyUnits(areaIds, from, to) {
   ]);
 }
 
+/**
+ * Units sold per area and category in each of the last `hours` hours, counted
+ * back from `now` (hour 0 = the last 60 minutes). Hours without sales are left out.
+ */
+async function hourlyUnits(areaIds, now, hours) {
+  const HOUR_MS = 60 * 60 * 1000;
+  return Order.aggregate([
+    { $match: { areaId: { $in: areaIds }, placedAt: { $gt: new Date(now.getTime() - hours * HOUR_MS), $lte: now } } },
+    { $unwind: "$items" },
+    {
+      $group: {
+        _id: { areaId: "$areaId", category: "$items.category", hour: { $floor: { $divide: [{ $subtract: [now, "$placedAt"] }, HOUR_MS] } } },
+        units: { $sum: "$items.qty" },
+      },
+    },
+    { $project: { _id: 0, areaId: "$_id.areaId", category: "$_id.category", hour: "$_id.hour", units: 1 } },
+  ]);
+}
+
 /** Whether the area has any order in [from, to), optionally with a line in `category`. */
 async function hasOrdersBetween(areaId, from, to, category) {
   const query = { areaId, placedAt: { $gte: from, $lt: to } };
@@ -97,6 +116,7 @@ module.exports = {
   countExternal,
   findForDemandProfile,
   dailyUnits,
+  hourlyUnits,
   hasOrdersBetween,
   create,
   createMany,

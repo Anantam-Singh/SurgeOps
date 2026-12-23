@@ -4,8 +4,9 @@ async function create(data) {
   return Recommendation.create(data);
 }
 
+/** The newest suggestion for an alert: one long surge can need several. */
 async function findByAlertId(alertId) {
-  return Recommendation.findOne({ alertId });
+  return Recommendation.findOne({ alertId }).sort({ createdAt: -1 });
 }
 
 async function findAll(filters = {}) {
@@ -22,7 +23,7 @@ async function findById(id) {
 }
 
 async function updateStatus(id, status) {
-  return Recommendation.findByIdAndUpdate(id, { status }, { returnDocument: "after", runValidators: true });
+  return Recommendation.findByIdAndUpdate(id, { $set: { status, "metadata.decidedAt": new Date() } }, { returnDocument: "after", runValidators: true });
 }
 
 /**
@@ -34,9 +35,27 @@ async function updateStatus(id, status) {
 async function claimStatusTransition(id, status, appliedStatuses) {
   return Recommendation.findOneAndUpdate(
     { _id: id, status: { $nin: appliedStatuses } },
-    { $set: { status } },
+    { $set: { status, "metadata.decidedAt": new Date() } },
     { returnDocument: "after", runValidators: true }
   );
+}
+
+async function findSuggested(targetAreaIds) {
+  return Recommendation.find({ targetAreaId: { $in: targetAreaIds }, status: "suggested" }).sort({ createdAt: -1 });
+}
+
+/** Suggestions someone accepted or dismissed since `since`. */
+async function findDecided(targetAreaIds, since) {
+  return Recommendation.find({
+    targetAreaId: { $in: targetAreaIds },
+    status: { $in: ["accepted", "executed", "rejected"] },
+    "metadata.decidedAt": { $gte: since },
+  });
+}
+
+/** Brings an undecided suggestion up to date. Does nothing if it was decided in the meantime. */
+async function updateSuggested(id, fields) {
+  return Recommendation.updateOne({ _id: id, status: "suggested" }, { $set: fields });
 }
 
 /** Closes the undecided suggestion of a surge that is over. */
@@ -48,4 +67,4 @@ async function setMovedUnits(id, movedUnits) {
   return Recommendation.findByIdAndUpdate(id, { $set: { "metadata.movedUnits": movedUnits } }, { returnDocument: "after" });
 }
 
-module.exports = { expireForAlert, setMovedUnits, create, findByAlertId, findAll, findById, updateStatus, claimStatusTransition };
+module.exports = { findSuggested, findDecided, updateSuggested, expireForAlert, setMovedUnits, create, findByAlertId, findAll, findById, updateStatus, claimStatusTransition };

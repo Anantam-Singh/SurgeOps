@@ -1,8 +1,8 @@
 /**
  * analytics.service.js
  * Read-only aggregates over live order data for the dashboard/analytics UI.
- * Reuses engine/velocity.js (same math the surge detector uses) so these
- * numbers always agree with what actually triggers an alert.
+ * Uses the same readings as the surge detector, so these numbers always agree
+ * with what actually triggers an alert.
  */
 
 const areaRepository = require("../areas/area.repository");
@@ -11,7 +11,8 @@ const productRepository = require("../products/product.repository");
 const surgeService = require("../surges/surge.service");
 const AppError = require("../../middleware/AppError");
 const { getActiveConfig } = require("../../config/thresholds");
-const { normalLevel } = require("../../engine/detectors/ruleBasedDetector");
+const { readStores, keyOf } = require("../surges/network.service");
+const { normalLevel, QUIET_HOUR_BASELINE } = require("../../engine/detectors/ruleBasedDetector");
 const {
   calculateCurrentDemand,
   calculateBaselineDemand,
@@ -38,16 +39,33 @@ async function getAreaDemand({ areaId, category, windowMinutes, ownerId } = {}) 
   // sequentially means total latency scales with the number of areas. Fetching
   // in parallel bounds it to the slowest single fetch instead (matters a lot on
   // a remote Atlas cluster: this endpoint is polled every ~20s by the frontend).
+  const network = resolvedWindow === 60 ? await readStores(ownerId) : null;
   const perAreaResults = await Promise.all(
     areas.map(async (area) => {
+      const areaKey = area._id.toString();
+      const readings = categories.map((cat) => network?.readings.get(keyOf(areaKey, cat)));
+      const fromReading = (r, i) => {
+        const baseline = Math.max(r.normal, QUIET_HOUR_BASELINE);
+        return {
+          areaId: areaKey,
+          category: categories[i],
+          baselineDemand: Math.round(baseline * 10) / 10,
+          currentDemand: r.sold,
+          surgePercentage: Math.max(0, Math.round(calculateSurgePercentage(r.sold, baseline))),
+        };
+      };
+      if (readings.every(Boolean)) return readings.map(fromReading);
+
+      // Too new for the model: compare with the last five days, as the rule does.
       const [orders, weekendFactors] = await Promise.all([
         surgeService.fetchRelevantOrders(area._id.toString(), resolvedWindow),
         surgeService.getWeekendFactors(area._id),
       ]);
 
-      return categories.map((cat) => {
+      return categories.map((cat, i) => {
+        if (readings[i]) return fromReading(readings[i], i);
         const currentDemand = calculateCurrentDemand({ orders, category: cat, windowMinutes: resolvedWindow });
-        // Same weekend-adjusted baseline the detector compares against.
+        // Same weekend-adjusted baseline the rule compares against.
         const { baseline: usual } = calculateBaselineDemand({
           orders,
           category: cat,
