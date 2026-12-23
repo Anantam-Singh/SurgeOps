@@ -12,7 +12,9 @@ const GoogleStrategy = require("passport-google-oauth20").Strategy;
 const GitHubStrategy = require("passport-github2").Strategy;
 const userRepository = require("../users/user.repository");
 
-const SERVER_BASE_URL = process.env.SERVER_BASE_URL || `http://localhost:${process.env.PORT || 5000}`;
+const env = require("../../config/env");
+
+const SERVER_BASE_URL = env.SERVER_BASE_URL || `http://localhost:${env.PORT}`;
 
 async function upsertOAuthUser(profile) {
   return userRepository.upsertByProvider({

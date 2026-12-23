@@ -9,10 +9,15 @@ function num(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+// Render tells an app its own address, so nobody has to type it in.
+const ownAddress = process.env.RENDER_EXTERNAL_URL;
+
 const env = {
   NODE_ENV: process.env.NODE_ENV || "development",
   PORT: num(process.env.PORT, 5000),
   MONGO_URI: process.env.MONGO_URI,
+  // The database to use when the connection string doesn't name one.
+  MONGO_DB: process.env.MONGO_DB || undefined,
   JWT_SECRET: process.env.JWT_SECRET,
   DEFAULT_SURGE_PCT: num(process.env.DEFAULT_SURGE_PCT, 50),
   AI_PROVIDER: process.env.AI_PROVIDER,
@@ -22,11 +27,15 @@ const env = {
   OCCASION_EFFECTS: process.env.OCCASION_EFFECTS !== "off",
   OPENWEATHER_API_KEY: process.env.OPENWEATHER_API_KEY,
   RECALIBRATION_CRON: process.env.RECALIBRATION_CRON,
-  CLIENT_URL: process.env.CLIENT_URL,
-  SERVER_BASE_URL: process.env.SERVER_BASE_URL,
+  CLIENT_URL: process.env.CLIENT_URL || ownAddress,
+  SERVER_BASE_URL: process.env.SERVER_BASE_URL || ownAddress,
   // Connection to the Inventory and shop apps (see modules/integrations).
   INTEGRATION_KEY: process.env.INTEGRATION_KEY,
-  INTEGRATION_ACCOUNT_EMAIL: process.env.INTEGRATION_ACCOUNT_EMAIL || "demo@surgeops.local",
+  INTEGRATION_ACCOUNT_EMAIL: (process.env.INTEGRATION_ACCOUNT_EMAIL || "demo@surgeops.local").trim().toLowerCase(),
+  // For a published SurgeOps (see firstStart.js).
+  ACCOUNT_PASSWORD: process.env.ACCOUNT_PASSWORD,
+  START_WITH_DEMO: process.env.START_WITH_DEMO === "on",
+  SIGN_UP: process.env.SIGN_UP !== "off",
   INVENTORY_API_URL: process.env.INVENTORY_API_URL || "http://localhost:5100",
 };
 

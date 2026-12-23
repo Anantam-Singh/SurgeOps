@@ -1,9 +1,11 @@
 const { signToken, verifyToken } = require("./jwt");
 const userRepository = require("../users/user.repository");
 const { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH } = require("./password");
+const { checkNotLocked, countFailure, clearFailures } = require("./wrongPasswords");
 const AppError = require("../../middleware/AppError");
+const env = require("../../config/env");
 
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
+const CLIENT_URL = env.CLIENT_URL || "http://localhost:3000";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // req.user was set by the passport strategy's verify callback (see passport.js)
@@ -46,6 +48,9 @@ function validateCredentials({ email, password }) {
  */
 async function register(req, res, next) {
   try {
+    if (!env.SIGN_UP) {
+      throw new AppError("SIGN_UP_CLOSED", "New accounts are closed here. Ask the owner for access.", 403);
+    }
     const { email, password } = req.body;
     validateCredentials({ email, password });
 
@@ -69,6 +74,7 @@ async function login(req, res, next) {
   try {
     const { email, password } = req.body;
     validateCredentials({ email, password });
+    checkNotLocked(email);
 
     const user = await userRepository.findByEmailWithPassword(email);
 
@@ -86,8 +92,10 @@ async function login(req, res, next) {
     // endpoint can't be used to enumerate which emails are registered.
     const ok = user && (await verifyPassword(password, user.passwordHash));
     if (!ok) {
+      countFailure(email);
       throw new AppError("INVALID_CREDENTIALS", "Incorrect email or password.", 401);
     }
+    clearFailures(email);
 
     res.status(200).json({ success: true, data: authPayload(user, signToken(user)), error: null });
   } catch (err) {
