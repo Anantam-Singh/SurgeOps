@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { distanceKm, nearestWarehouse, readLocation } = require("../src/delivery");
+const { distanceKm, etaMinutes, nearestWarehouse, readLocation } = require("../src/delivery");
 const { formatPlace } = require("../src/places");
 
 const HSR = { id: "hsr", coordinates: [77.6412, 12.9121] };
@@ -22,6 +22,13 @@ test("service stops at 5 km", () => {
   assert.equal(nearestWarehouse([KRM, HSR], north(4.99), 5).inRange, true);
   assert.equal(nearestWarehouse([KRM, HSR], north(5.01), 5).inRange, false);
   assert.equal(nearestWarehouse([], north(1), 5), null);
+});
+
+test("the delivery time grows with the distance", () => {
+  assert.equal(etaMinutes(0), 5); // packing alone
+  assert.equal(etaMinutes(1), 10); // 1.4 km of road at 20 km/h is 4.2 minutes
+  assert.equal(etaMinutes(5), 26);
+  assert.equal(nearestWarehouse([KRM, HSR], north(5), 5).etaMinutes, 26);
 });
 
 test("only real places count as a location", () => {

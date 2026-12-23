@@ -2,9 +2,10 @@
  * Which warehouse serves a place: the nearest one, if it is close enough.
  * Orders are checked against this again, whatever the browser says.
  */
-const { DELIVERY_RADIUS_KM } = require("./config");
+const { DELIVERY_RADIUS_KM, PACKING_MINUTES, RIDER_KMH } = require("./config");
 
 const EARTH_KM = 6371;
+const ROAD_FACTOR = 1.4; // city roads are about this much longer than a straight line
 const rad = (degrees) => (degrees * Math.PI) / 180;
 
 /** Straight-line distance between two [lng, lat] points. */
@@ -22,14 +23,17 @@ function readLocation(value) {
   return ok ? [lng, lat] : null;
 }
 
-/** @returns {{ store, distanceKm, inRange } | null} null when there are no warehouses. */
+/** A rough delivery time: packing plus the ride. No traffic, no queue. */
+const etaMinutes = (km) => Math.ceil(PACKING_MINUTES + ((km * ROAD_FACTOR) / RIDER_KMH) * 60);
+
+/** @returns {{ store, distanceKm, inRange, etaMinutes } | null} null when there are no warehouses. */
 function nearestWarehouse(stores, location, radiusKm = DELIVERY_RADIUS_KM) {
   let best = null;
   for (const store of stores) {
     const km = distanceKm(location, store.coordinates);
     if (!best || km < best.distanceKm) best = { store, distanceKm: km };
   }
-  return best && { ...best, inRange: best.distanceKm <= radiusKm };
+  return best && { ...best, inRange: best.distanceKm <= radiusKm, etaMinutes: etaMinutes(best.distanceKm) };
 }
 
-module.exports = { distanceKm, readLocation, nearestWarehouse };
+module.exports = { distanceKm, etaMinutes, readLocation, nearestWarehouse };

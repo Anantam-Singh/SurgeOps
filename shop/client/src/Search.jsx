@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { capitalize, saved } from "./api";
 import { searchProducts } from "./matching";
-import { Grid, Row, Tiles } from "./Shop";
+import { Grid, Row, SortedGrid, Tiles } from "./Shop";
 import { useVoice } from "./voice";
 
 const KEEP_RECENT = 6;
@@ -85,13 +85,14 @@ export function SearchPage({ query, category, shop, boughtBefore }) {
 
       {typed ? (
         <>
-          {matches.length > 0 && <Grid products={matches} shop={shop} />}
+          {matches.length > 0 && <SortedGrid products={matches} shop={shop} />}
           {!matches.length && (
             <p className="hint">
               {category ? `${labelOf(category)} has no match for “${typed}”.` : related.length ? "We don't sell exactly that. These come closest." : "We don't sell that yet. Try another word, like milk or chips."}{" "}
               {elsewhere > 0 && <a className="link" href={searchHref(query)}>See {elsewhere} in all categories</a>}
             </p>
           )}
+          {!matches.length && !related.length && !category && <Tiles aisles={aisles} />}
           {related.length > 0 && (
             <section>
               <h2>{matches.length ? "Related items" : "Closest items"}</h2>
@@ -100,7 +101,7 @@ export function SearchPage({ query, category, shop, boughtBefore }) {
           )}
         </>
       ) : category ? (
-        <Grid products={inCategory} shop={shop} />
+        <SortedGrid key={category} products={inCategory} shop={shop} />
       ) : (
         <>
           {recent.length > 0 && (

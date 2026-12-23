@@ -115,7 +115,6 @@ main > * { min-width: 0; }
 .stepper button { width: 26px; height: 36px; padding: 0; border: 0; background: none; font-size: 18px; line-height: 1; }
 .stepper span { min-width: 18px; text-align: center; }
 .sold-out .art, .sold-out h3 { opacity: 0.45; }
-.gone { color: var(--ink-soft); font-weight: 600; }
 
 /* One aisle */
 .aisle { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -146,8 +145,8 @@ main > * { min-width: 0; }
 .stack > * { min-width: 0; }
 .card { min-width: 0; padding: 18px; border: 1px solid var(--edge); border-radius: 14px; background: var(--page); }
 .card h2 { margin-bottom: 10px; font-size: 18px; }
-.stack label:not(.choice) { display: grid; gap: 5px; font-weight: 600; }
-.stack label:not(.choice) :is(input, textarea), .place-search input { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #8d9691; border-radius: 9px; background: #fff; font-weight: 400; resize: vertical; }
+.stack label:not(.choice, .inline) { display: grid; gap: 5px; font-weight: 600; }
+.stack label:not(.choice, .inline) :is(input, textarea), .place-search input { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #8d9691; border-radius: 9px; background: #fff; font-weight: 400; resize: vertical; }
 .start { justify-self: start; margin-top: -8px; }
 .wide { width: 100%; min-height: 44px; }
 .ask { max-width: 560px; margin-top: 12px; }
@@ -211,6 +210,28 @@ main > * { min-width: 0; }
 .order-actions .add { display: grid; place-items: center; padding-inline: 16px; }
 .danger { height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--rush); color: #fff; font-weight: 700; }
 
+.stars { display: flex; align-items: center; gap: 2px; color: var(--ink-soft); }
+.star { display: block; position: relative; padding: 4px; cursor: pointer; }
+.star svg { display: block; width: 32px; fill: none; stroke: #8d9691; stroke-width: 1.5; stroke-linejoin: round; }
+.star.on svg { fill: var(--yellow); stroke: #a87b00; }
+.star:focus-within { outline: 2px solid var(--green); border-radius: 8px; }
+.stars > span:last-child { margin-left: 8px; }
+
+.sorting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 14px; color: var(--ink-soft); }
+.sorting label { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+.sorting select { height: 38px; padding: 0 10px; border: 1px solid #b9c2bd; border-radius: 9px; background: #fff; }
+.sorting input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); }
+.tell { min-height: 36px; padding: 0 10px; border: 1px solid #b9c2bd; border-radius: 8px; background: #fff; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.tell[aria-pressed="true"] { border-color: var(--green); background: var(--green-soft); color: var(--green-dark); }
+.good { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-radius: 10px; background: var(--green-soft); }
+
+@media print {
+  header, .good, .rating, .order-actions, .progress, .map, .order-page .link, .order-page button, .order-page form, .leaflet-container { display: none !important; }
+  .order-page { display: block; }
+  .order-page::before { content: "Jhatpat"; display: block; margin-bottom: 14px; font-size: 26px; font-weight: 800; }
+  .card { border: 0; padding: 0; margin-top: 18px; }
+}
+
 /* Cart */
 dialog { border: 0; padding: 0; color: inherit; background: var(--back); }
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }
@@ -235,6 +256,13 @@ html:has(dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .panel > .choice { display: flex; align-items: flex-start; gap: 12px; margin-top: 0; padding: 8px 0; }
 .choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--green); }
 .choice:has(:disabled) { color: var(--ink-soft); }
+.ways .choice span { flex: 1; font-weight: 500; }
+.ways svg { flex: none; width: 26px; fill: none; stroke: var(--ink-soft); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ways .choice:has(:checked) svg { stroke: var(--green); }
+.ways-note { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--edge); }
+.practice .plain { justify-self: center; }
+.practice-sum { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 16px; border-radius: 12px; background: var(--back); }
+.practice-sum strong { font-size: 24px; }
 .choice-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-block: 6px; }
 .choice-row > :first-child { flex: 1; min-width: 0; }
 .choice-row .choice { display: flex; gap: 12px; }

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, capitalize, randomId, rupees, saved } from "./api";
+import { backInStock } from "./sorting";
+import { productHref } from "./ProductCard";
 import { Home, Aisle, Product, Saved, aisleOf } from "./Shop";
 import { SearchBox, SearchPage, searchHref } from "./Search";
 import AddressBook from "./Address";
@@ -7,7 +9,7 @@ import Cart from "./Cart";
 import Orders, { OrderPage } from "./Orders";
 import Profile, { useProfile } from "./Profile";
 import LocationDialog, { Unavailable } from "./Location";
-import { km, useAddresses, useService } from "./delivery";
+import { useAddresses, useService } from "./delivery";
 
 const REFRESH_MS = 8000;
 
@@ -87,6 +89,8 @@ export default function App() {
   const [orders, setOrders] = useState(null);
   const [coupons, setCoupons] = useState([]);
   const [wishlist, setWishlist] = useState(() => saved.read("wishlist", []));
+  const [waiting, setWaiting] = useState(() => saved.read("waiting", {})); // sold-out products to look out for, { sku: storeId }
+  const [back, setBack] = useState([]);
   const addresses = useAddresses();
   const profile = useProfile(addresses);
 
@@ -99,6 +103,7 @@ export default function App() {
 
   useEffect(() => saved.write("cart", cart), [cart]);
   useEffect(() => saved.write("wishlist", wishlist), [wishlist]);
+  useEffect(() => saved.write("waiting", waiting), [waiting]);
 
   const load = useCallback(async () => {
     try {
@@ -146,6 +151,14 @@ export default function App() {
     setCart(({ [sku]: _, ...rest }) => (qty > 0 ? { ...rest, [sku]: qty } : rest));
   };
 
+  useEffect(() => {
+    if (!ready) return;
+    const found = backInStock(waiting, storeId, products);
+    if (!found.back.length) return;
+    setBack((list) => [...list.filter((p) => !found.back.some((b) => b.sku === p.sku)), ...found.back]);
+    setWaiting(found.still);
+  }, [catalog]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Limits and stock change while people shop: lower the cart to what is
   // allowed now, and say so.
   useEffect(() => {
@@ -182,6 +195,8 @@ export default function App() {
     setWishlist((list) => (list.includes(sku) ? list.filter((s) => s !== sku) : [...list, sku]));
   }
 
+  const toggleWaiting = (sku) => setWaiting(({ [sku]: at, ...rest }) => (at === storeId ? rest : { ...rest, [sku]: storeId }));
+
   /** Puts a past order's items in the cart, as far as this store has them now. */
   function reorder(order) {
     if (!ready) return setLocating({});
@@ -197,7 +212,7 @@ export default function App() {
     setCartOpen(true);
   }
 
-  const shop = { store, products, aisles, cart, setQty, wishlist, toggleSaved, reorder };
+  const shop = { store, products, aisles, cart, setQty, wishlist, toggleSaved, reorder, isWaiting: (sku) => waiting[sku] === storeId, toggleWaiting };
   const query = page === "search" ? value : "";
   const setQuery = (text) => (page === "search" ? replace(searchHref(text, more)) : (window.location.hash = searchHref(text)));
   const offers = coupons.filter((c) => !c.firstOrderOnly || !orders?.some((o) => o.status === "placed"));
@@ -209,7 +224,7 @@ export default function App() {
         <div className="wrap">
           <a className="logo" href="#/">jhatpat</a>
           <button className="deliver-to" onClick={() => setLocating({})}>
-            <span>{store ? `${km(service.distanceKm)} from ${store.name}` : "Deliver to"}</span>
+            <span>{store ? `About ${service.etaMinutes} min from ${store.name}` : "Deliver to"}</span>
             <strong>{addresses.chosen ? `${addresses.chosen.label}, ` : ""}{addresses.place?.area ?? "Set your location"}</strong>
           </button>
           <SearchBox query={query} onQuery={setQuery} onOpen={() => page !== "search" && (window.location.hash = searchHref(""))} />
@@ -228,6 +243,12 @@ export default function App() {
       <main className="wrap">
         {error && <p className="alert" role="alert">{error}</p>}
         {notice && !cartOpen && <p className="alert" role="status">{notice}</p>}
+        {back.length > 0 && (
+          <p className="good" role="status">
+            <span>Back in stock: {back.map((p, i) => <span key={p.sku}>{i > 0 && ", "}<a className="link" href={productHref(p.sku)}>{p.name}</a></span>)}</span>
+            <button className="plain" onClick={() => setBack([])}>Close</button>
+          </p>
+        )}
         {["", "aisle", "search", "product"].includes(page) && surges.map((s) => (
           <p className="rush" key={s.category}>
             <strong>{capitalize(s.category)} {s.category.endsWith("s") ? "are" : "is"} selling fast at {store?.name}.</strong> {surgeTerms(s, products)}

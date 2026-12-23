@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { api, randomId, rupees } from "./api";
+import { api, randomId, rupees, saved } from "./api";
 import { payOnline } from "./payOnline";
 import AddressBook, { askForAddress } from "./Address";
 import { fullAddress, km } from "./delivery";
 import Dialog from "./Dialog";
 import PackArt from "./PackArt";
+import PayWith, { paidLabel, PracticePayment } from "./PayWith";
 import { BuyButton, Price } from "./ProductCard";
 
+const TIPS = [10, 20, 30, 50];
 const NOTES = ["Leave it at the door", "Don't ring the bell", "Call when you arrive"];
 
 function Coupons({ list, applied, onApply, onRemove, error }) {
@@ -38,8 +40,10 @@ function Coupons({ list, applied, onApply, onRemove, error }) {
 
 export default function Cart({ shop, customerId, config, addresses, coupons, service, onLocation, lines, total: itemsTotal, notice, onRefused, onPlaced, onClose }) {
   const { store, products } = shop;
-  const [method, setMethod] = useState(config.onlinePayment ? "online" : "cash");
+  const [way, setWay] = useState(() => (config.onlinePayment ? saved.read("pay_with", "upi") : "cash"));
+  const method = way === "cash" ? "cash" : "online";
   const [note, setNote] = useState("");
+  const [tip, setTip] = useState(0);
   const [couponCode, setCouponCode] = useState(null);
   const [coupon, setCoupon] = useState(null); // { code, discount } for the cart as it is now
   const [couponError, setCouponError] = useState(null);
@@ -47,10 +51,11 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [practice, setPractice] = useState(null); // { order, onDone } while the practice window is open
 
   const items = lines.map(({ product, qty }) => ({ sku: product.sku, qty }));
   const contents = JSON.stringify([items, itemsTotal]);
-  const total = itemsTotal - (coupon?.discount ?? 0);
+  const total = itemsTotal - (coupon?.discount ?? 0) + tip;
   const { chosen } = addresses;
 
   // One key per version of the order: pressing the button again after a lost
@@ -58,7 +63,7 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
   const key = useRef(null);
   useEffect(() => {
     key.current = randomId();
-  }, [contents, method, couponCode, note, JSON.stringify(chosen)]);
+  }, [contents, way, couponCode, note, tip, JSON.stringify(chosen)]);
 
   // The shop's server decides what a coupon is worth, again after every change.
   useEffect(() => {
@@ -89,6 +94,7 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
           phone: chosen.phone,
           location: chosen.location,
           note,
+          tip,
           couponCode: coupon?.code,
           items,
           expectedTotal: total,
@@ -97,7 +103,10 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
       if (placed.payment) {
         key.current = randomId(); // whatever happens next, this order is settled
         setPaying(true);
-        placed = await payOnline({ api, order: placed, customerId, name: chosen.name, phone: chosen.phone });
+        placed = await payOnline({
+          api, order: placed, customerId, way, name: chosen.name, phone: chosen.phone,
+          practice: config.paymentMode === "practice" && ((order) => new Promise((onDone) => setPractice({ order, onDone }))),
+        });
         if (!placed) throw new Error("You closed the payment window, so nothing was ordered. Your cart is still here.");
       }
       setOrder(placed);
@@ -109,12 +118,13 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
       if (["CART_CHANGED", "OUT_OF_STOCK", "STORE_CHANGED"].includes(err.code)) await onRefused(err);
     } finally {
       setPaying(false);
+      setPractice(null);
       setBusy(false);
     }
   }
 
   // A modal dialog sits above everything else on the page, Razorpay's window included.
-  if (paying) return null;
+  if (paying) return practice && <PracticePayment {...practice} customerId={customerId} way={way} />;
 
   const inCart = new Set(items.map((i) => i.sku));
   const extras = [...new Set(lines.flatMap((l) => l.product.goesWith))]
@@ -133,7 +143,7 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
         <div className="panel placed">
           <p>
             {store.name} has your order.{" "}
-            {order.paymentMethod === "online" ? `You paid ${rupees(order.total)}.` : `Pay ${rupees(order.total)} in cash when it arrives.`}
+            {order.paymentMethod === "online" ? `${paidLabel(order)}: ${rupees(order.total)}.` : `Pay ${rupees(order.total)} in cash when it arrives.`}
           </p>
           <ul>{order.items.map((i) => <li key={i.sku}>{i.qty} × {i.name}</li>)}</ul>
           <a className="big" href={`#/orders/${order.id}`} onClick={onClose}>Follow this order</a>
@@ -197,6 +207,7 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
               <div><dt>Items total</dt><dd>{rupees(itemsTotal)}</dd></div>
               {coupon && <div><dt>Coupon {coupon.code}</dt><dd>−{rupees(coupon.discount)}</dd></div>}
               <div><dt>Delivery</dt><dd>Free</dd></div>
+              {tip > 0 && <div><dt>Tip for the rider</dt><dd>{rupees(tip)}</dd></div>}
               <div className="sum"><dt>To pay</dt><dd>{rupees(total)}</dd></div>
             </dl>
           </section>
@@ -204,7 +215,7 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
           <section className="panel">
             <h3>Deliver to</h3>
             <AddressBook addresses={addresses} onOpen={onLocation} choosable />
-            {chosen && <small>From {store.name}, {km(service.distanceKm)} away</small>}
+            {chosen && <small>Arrives in about {service.etaMinutes} minutes, from {store.name}, {km(service.distanceKm)} away</small>}
           </section>
 
           <section className="panel">
@@ -214,21 +225,14 @@ export default function Cart({ shop, customerId, config, addresses, coupons, ser
             </div>
           </section>
 
-          <fieldset className="panel">
-            <legend className="sr">Payment</legend>
-            <h3>Pay with</h3>
-            <label className="choice">
-              <input type="radio" name="method" checked={method === "online"} disabled={!config.onlinePayment} onChange={() => setMethod("online")} />
-              <span>
-                UPI, card or netbanking
-                <small>{!config.onlinePayment ? "Not available yet" : config.testMode ? "Test mode: no real money is taken" : "Secured by Razorpay"}</small>
-              </span>
-            </label>
-            <label className="choice">
-              <input type="radio" name="method" checked={method === "cash"} onChange={() => setMethod("cash")} />
-              <span>Cash on delivery</span>
-            </label>
-          </fieldset>
+          <section className="panel">
+            <h3>Tip your rider</h3>
+            <div className="chips" role="group" aria-label="Tip your rider">
+              {TIPS.map((n) => <button key={n} aria-pressed={tip === n} onClick={() => setTip(tip === n ? 0 : n)}>{rupees(n)}</button>)}
+            </div>
+          </section>
+
+          <PayWith value={way} config={config} onChange={(id) => (setWay(id), saved.write("pay_with", id))} />
 
           <div className="pay-bar">
             <button

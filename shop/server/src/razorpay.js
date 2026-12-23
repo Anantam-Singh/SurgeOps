@@ -7,11 +7,11 @@
 const { createHmac, randomBytes, timingSafeEqual } = require("crypto");
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_API_URL } = require("./config");
 
-const CURRENCY = "INR";
+const { CURRENCY, toPaise } = require("./money");
+
 const RETURN_UNCAPTURED_AFTER_MIN = 24 * 60;
 
 const enabled = Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET);
-const toPaise = (rupees) => Math.round(rupees * 100);
 
 async function call(path, body, headers = {}) {
   const res = await fetch(`${RAZORPAY_API_URL}/v1${path}`, {
@@ -57,4 +57,4 @@ function isSignatureValid(providerOrderId, paymentId, signature) {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-module.exports = { enabled, CURRENCY, toPaise, createOrder, listPayments, capture, refund, isSignatureValid };
+module.exports = { enabled, createOrder, listPayments, capture, refund, isSignatureValid };

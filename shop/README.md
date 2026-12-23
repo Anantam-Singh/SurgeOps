@@ -17,9 +17,12 @@ You need [Node.js](https://nodejs.org) 20 or newer, and Stockroom running.
 
 - **Set the address on a map**, by searching for a place, or with "Use my location".
 - **Search** by typing or speaking, with a category filter. It understands typos and everyday names ("doodh", "aloo"), and
-  shows the closest matches first, then related items.
-- Save products, use coupons, leave delivery instructions, pay online or in cash.
+  shows the closest matches first, then related items. For a dish the shop doesn't sell ("pizza"), it shows what goes into it.
+- **Sort** by price or name, and hide what is sold out. "Tell me" on a sold-out product shows a note on the site once it is
+  back. Nothing is sent by phone or email.
+- Save products, use coupons, tip the rider, leave delivery instructions, pay online or in cash.
 - Follow an order on its own page with a map, cancel it until packing starts, and order again.
+- Rate a delivered order, which the store reads in Stockroom, and print the bill. The bill is a receipt, not a GST invoice.
 - Keep their details and addresses on a profile page.
 
 Addresses, saved products and the cart are kept in the browser. There are no shopper accounts: an order belongs to the
@@ -29,6 +32,10 @@ browser that placed it.
 
 The nearest one within **5 km in a straight line**. An order takes stock from that warehouse only. Farther away, the shop
 says "Service not available". The server checks this again when the order is placed. Change it with `DELIVERY_RADIUS_KM`.
+
+The delivery time is an **estimate**: 5 minutes of packing, then the ride at 20 km/h, taking roads as 1.4 times the straight
+line. It knows nothing about traffic or how busy the store is. Set `PACKING_MINUTES` and `RIDER_KMH` to what your store and
+riders really manage.
 
 ## Maps and address lookup: read this before you publish
 
@@ -59,7 +66,13 @@ Essentials never get dearer. Set `SURGE_PRICING=off` in `server/.env` to only li
 
 ## Taking online payments
 
-Cash on delivery works straight away. For UPI, cards and netbanking:
+Shoppers choose UPI, card, netbanking, wallet or cash on delivery.
+
+Cash works straight away. On your own computer the others work too, as **practice payments**: a stand-in window that
+takes no money and asks for no card or bank details. The rest is real, so you can try paying, declining, cancelling and
+refunds. A published shop never has it: without Razorpay keys, that one only takes cash.
+
+For real UPI, card, netbanking and wallet payments:
 
 1. Create an account at [razorpay.com](https://razorpay.com).
 2. In the Dashboard choose **Test Mode**, then **Account & Settings**, **API keys**, **Generate key**.
@@ -68,7 +81,7 @@ Cash on delivery works straight away. For UPI, cards and netbanking:
    RAZORPAY_KEY_ID=rzp_test_...
    RAZORPAY_KEY_SECRET=...
    ```
-4. Buy something. In test mode the UPI ID `success@razorpay` pays and `failure@razorpay` fails. No money moves.
+4. Buy something with one of Razorpay's [test cards](https://razorpay.com/docs/payments/payments/test-card-details/). No money moves.
 
 To take real money, finish Razorpay's activation and use the live keys instead.
 

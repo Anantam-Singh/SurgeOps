@@ -3,6 +3,7 @@ import PackArt from "./PackArt";
 import Heart from "./Heart";
 import ProductCard, { BuyButton, Price, stockNote } from "./ProductCard";
 import { capitalize } from "./api";
+import { SORTS, arrange } from "./sorting";
 
 export const aisleHref = (name) => `#/aisle/${encodeURIComponent(name)}`;
 export const aisleOf = (p) => p.subCategory || capitalize(p.category);
@@ -10,6 +11,24 @@ export const aisleOf = (p) => p.subCategory || capitalize(p.category);
 export const Grid = ({ products, shop }) => (
   <ul className="grid">{products.map((p) => <ProductCard key={p.sku} product={p} shop={shop} />)}</ul>
 );
+
+/** A grid the shopper can sort, and clear of sold-out products. */
+export function SortedGrid({ products, shop }) {
+  const [sort, setSort] = useState("usual");
+  const [inStock, setInStock] = useState(false);
+  const shown = arrange(products, { sort, inStock });
+  return (
+    <>
+      {products.length > 1 && (
+        <div className="sorting">
+          <label className="inline">Sort by <select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}</select></label>
+          <label className="inline"><input type="checkbox" checked={inStock} onChange={(e) => setInStock(e.target.checked)} /> In stock only</label>
+        </div>
+      )}
+      {shown.length ? <Grid products={shown} shop={shop} /> : <p className="hint">Everything here is sold out right now.</p>}
+    </>
+  );
+}
 
 /** One line of products that scrolls sideways when it doesn't fit. */
 export function Row({ title, products, shop }) {
@@ -93,7 +112,7 @@ export function Aisle({ name, shop }) {
       </nav>
       <section>
         <h1>{name}</h1>
-        {items.length ? <Grid products={items} shop={shop} /> : <p>This store doesn't have this aisle.</p>}
+        {items.length ? <SortedGrid key={name} products={items} shop={shop} /> : <p>This store doesn't have this aisle.</p>}
       </section>
     </div>
   );
@@ -124,6 +143,7 @@ export function Product({ sku, shop }) {
             <Price product={product} />
             <BuyButton product={product} shop={shop} />
           </div>
+          {available === 0 && <p className="size">{shop.isWaiting(sku) ? "We'll show you here, on this site, as soon as it is back." : "Tap Tell me and we'll show you here when it is back."}</p>}
           <p className="size">Free delivery from {shop.store?.name}. You can cancel until the store starts packing.</p>
         </div>
       </article>

@@ -23,6 +23,14 @@ const OCCASIONS = {
   breakfast: "loaf bun butter egg milk banana juice", party: "cola chip nacho juice fizz soda", chai: "milk sugar cookie", tea: "milk sugar cookie", salad: "cucumber tomato onion carrot lemon",
   baking: "atta sugar butter egg", clean: "detergent liquid bag towel", bath: "soap shampoo", healthy: "apple banana curd carrot cucumber", curry: "onion tomato dal oil",
 };
+// Things we don't sell -> what goes into them or comes closest, by the last word
+// of the product. Shown as related items, never as matches.
+const INSTEAD = {
+  pizza: "bun slice tomato onion", burger: "bun slice tomato onion chip", omelette: "egg onion tomato butter", biryani: "rice onion curd oil", pulao: "rice onion carrot", khichdi: "rice dal",
+  dosa: "rice dal oil potato", idli: "rice dal", poha: "onion potato peanut lemon", upma: "onion carrot lemon", paratha: "atta potato butter curd", chapati: "atta oil", naan: "atta curd butter", samosa: "potato atta oil", pakora: "onion potato oil", bhaji: "bun potato tomato butter",
+  sambar: "dal onion tomato", rajma: "dal rice onion tomato", chole: "dal onion tomato bun", raita: "curd cucumber onion", lassi: "curd sugar", milkshake: "milk banana sugar", smoothie: "banana milk apple curd", kheer: "milk rice sugar", halwa: "carrot milk sugar butter", cake: "atta egg sugar butter", dessert: "chocolate cookie", icecream: "chocolate milk", ghee: "butter", cream: "milk curd butter", jam: "butter loaf", cereal: "milk banana", oat: "milk banana", cornflake: "milk banana",
+  meat: "egg dal", chicken: "egg onion tomato curd", fish: "egg lemon", soup: "tomato carrot onion", ketchup: "tomato", sauce: "tomato", popcorn: "chip nacho", beer: "cola soda chip peanut", energy: "drink cola coffee", mop: "liquid towel", facewash: "soap", deodorant: "soap", conditioner: "shampoo",
+};
 
 const plain = (text) => text.toLowerCase().normalize("NFKD").replace(/[^a-z0-9\s]/g, " ");
 const singular = (w) => (w.length > 4 && w.endsWith("oes") ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
@@ -114,7 +122,11 @@ export function searchProducts(products, query, { limit = 12 } = {}) {
   // A weak echo of a strong match is related, not a match.
   const matches = full.filter((s) => s.score >= top * 0.55).sort(order);
   const taken = new Set(matches.map((s) => s.p));
-  const partial = scored.filter((s) => s.hits > 0 && !taken.has(s.p)).sort(order).map((s) => s.p);
+  const instead = matches.length ? [] : typed.flatMap((w) => lookup(INSTEAD, w) ?? []);
+  const partial = [
+    ...instead.flatMap((w) => scored.filter((s) => wordsOf(s.p.name).at(-1) === w && s.p.available > 0)),
+    ...scored.filter((s) => s.hits > 0 && !taken.has(s.p)).sort(order),
+  ].map((s) => s.p);
 
   const seeds = (matches.length ? matches.map((s) => s.p) : partial).slice(0, 3);
   const bySku = new Map(products.map((p) => [p.sku, p]));

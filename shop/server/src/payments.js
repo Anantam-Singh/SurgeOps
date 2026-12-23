@@ -1,5 +1,6 @@
 /**
  * Paying online:
+ * ("Razorpay" is the practice stand-in while there are no keys, see provider.js.)
  *   1. start    Inventory holds the stock, then Razorpay gets an order to be paid.
  *   2. settle   Razorpay is asked what happened. An approved payment is captured
  *               and the order placed; otherwise the stock goes back.
@@ -7,7 +8,8 @@
  * is still completed if the shopper pays and then loses their connection.
  */
 const { inventory, ShopError } = require("./upstream");
-const razorpay = require("./razorpay");
+const provider = require("./provider");
+const { CURRENCY, toPaise } = require("./money");
 const { RAZORPAY_KEY_ID } = require("./config");
 
 const HOLD_MINUTES = 15;
@@ -24,7 +26,7 @@ async function start(order) {
   if (!order.payment.providerOrderId) {
     let created;
     try {
-      created = await razorpay.createOrder(order.id, order.total);
+      created = await provider.createOrder(order.id, order.total);
     } catch (err) {
       console.error(err.message);
       await step(order, "cancel");
@@ -35,16 +37,17 @@ async function start(order) {
   return {
     keyId: RAZORPAY_KEY_ID,
     providerOrderId: order.payment.providerOrderId,
-    amount: razorpay.toPaise(order.total),
-    currency: razorpay.CURRENCY,
+    amount: toPaise(order.total),
+    currency: CURRENCY,
     holdSeconds: (HOLD_MINUTES - 3) * 60, // the window closes before the stock is released
   };
 }
 
 async function findPayment(order, status) {
-  if (!order.payment.providerOrderId) return null;
-  const payments = await razorpay.listPayments(order.payment.providerOrderId);
-  return payments.find((p) => p.status === status && p.amount === razorpay.toPaise(order.total) && p.currency === razorpay.CURRENCY) ?? null;
+  const id = order.payment.providerOrderId;
+  if (!id || (id.startsWith("practice_") && !provider.approve)) return null; // practice orders from before the real keys
+  const payments = await provider.listPayments(order.payment.providerOrderId);
+  return payments.find((p) => p.status === status && p.amount === toPaise(order.total) && p.currency === CURRENCY) ?? null;
 }
 
 /**
@@ -58,7 +61,7 @@ async function settle(order, { giveUp = false } = {}) {
   if (approved) {
     await step(order, "claim"); // from here the stock can't be released
     try {
-      await razorpay.capture(approved);
+      await provider.capture(approved);
     } catch (err) {
       // Possibly captured by a second request at the same moment; checked below.
       console.warn(err.message);
@@ -66,7 +69,7 @@ async function settle(order, { giveUp = false } = {}) {
   }
 
   const collected = await findPayment(order, "captured");
-  if (collected) return step(order, "paid", { paymentId: collected.id });
+  if (collected) return step(order, "paid", { paymentId: collected.id, paidWith: collected.method });
   if (approved && (await findPayment(order, "authorized"))) throw unavailable(); // capture failed; the sweep tries again
 
   if (!giveUp) return order;
@@ -76,7 +79,7 @@ async function settle(order, { giveUp = false } = {}) {
 
 /** Sends back the money for a cancelled order. Tried again by the sweep if it fails. */
 async function refund(order) {
-  await razorpay.refund(order.payment.paymentId, order.id);
+  await provider.refund(order.payment.paymentId, order.id);
   await inventory(`/orders/${encodeURIComponent(order.id)}/refunded`, { method: "POST", body: {} });
 }
 

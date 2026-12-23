@@ -1,6 +1,8 @@
 import { Suspense, lazy, useState } from "react";
 import { api, rupees } from "./api";
+import Feedback from "./Feedback";
 import PackArt from "./PackArt";
+import { paidLabel } from "./PayWith";
 
 const ShowMap = lazy(() => import("./Map").then((m) => ({ default: m.ShowMap })));
 
@@ -10,6 +12,13 @@ const isActive = (order) => !["cancelled", "delivered"].includes(order.stage);
 const time = (at) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 const day = (at) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const month = (at) => new Date(at).toLocaleString("en-IN", { month: "long", year: "numeric" });
+
+/** "Expected by 12:55 pm", from the estimate given when it was ordered. */
+function Expected({ order }) {
+  if (!isActive(order) || !order.etaMinutes) return null;
+  const due = new Date(order.placedAt).getTime() + order.etaMinutes * 60 * 1000;
+  return <p className="size">{Date.now() <= due ? `Expected by about ${time(due)}` : `Taking longer than expected. It was due at about ${time(due)}.`}</p>;
+}
 
 /** Moved on by the store's staff in Stockroom, not by a timer. */
 function Progress({ order }) {
@@ -112,10 +121,11 @@ export function OrderPage({ id, orders, shop, stores, config, customerId, reload
         <div>
           <h1>{titleOf(order)}</h1>
           <p className="size">Placed {day(order.placedAt)}{store && ` at ${store.name}`}</p>
+          <Expected order={order} />
         </div>
         {isActive(order) && <Progress order={order} />}
         {order.refund && (
-          <p className="alert">{order.refund === "sent" ? `${rupees(order.total)} is on its way back to you. Banks take 5 to 7 working days.` : `We're sending back ${rupees(order.total)}.`}</p>
+          <p className="alert">{order.practice ? "This was a practice payment, so there is no money to send back." : order.refund === "sent" ? `${rupees(order.total)} is on its way back to you. Banks take 5 to 7 working days.` : `We're sending back ${rupees(order.total)}.`}</p>
         )}
         <ul className="card order-items">
           {order.items.map((i) => (
@@ -139,6 +149,7 @@ export function OrderPage({ id, orders, shop, stores, config, customerId, reload
               <button className="plain" onClick={() => setAsking(true)}>Cancel order</button>
             ))}
         </div>
+        {order.stage === "delivered" && <Feedback order={order} customerId={customerId} onSent={reload} />}
       </section>
       <aside className="stack">
         <section className="card">
@@ -155,9 +166,11 @@ export function OrderPage({ id, orders, shop, stores, config, customerId, reload
             <div><dt>Items total</dt><dd>{rupees(itemsTotal)}</dd></div>
             {order.coupon.discount > 0 && <div><dt>Coupon {order.coupon.code}</dt><dd>−{rupees(order.coupon.discount)}</dd></div>}
             <div><dt>Delivery</dt><dd>Free</dd></div>
-            <div className="sum"><dt>{order.paymentMethod === "online" ? "Paid online" : "Cash on delivery"}</dt><dd>{rupees(order.total)}</dd></div>
+            {order.tip > 0 && <div><dt>Tip for the rider</dt><dd>{rupees(order.tip)}</dd></div>}
+            <div className="sum"><dt>{order.paymentMethod === "online" ? paidLabel(order) : "Cash on delivery"}</dt><dd>{rupees(order.total)}</dd></div>
           </dl>
           <p className="size">Order {order.id.slice(-8).toUpperCase()}</p>
+          <button className="plain" onClick={() => window.print()}>Print or save this bill</button>
         </section>
       </aside>
     </div>

@@ -19,7 +19,14 @@ export function Stepper({ product, qty, onChange }) {
 export function BuyButton({ product, shop }) {
   const qty = shop.cart[product.sku] ?? 0;
   const change = (n) => shop.setQty(product.sku, n);
-  if (product.available === 0) return <span className="gone">Sold out</span>;
+  if (product.available === 0) {
+    const waiting = shop.isWaiting(product.sku);
+    return (
+      <button type="button" className="tell" aria-pressed={waiting} onClick={() => shop.toggleWaiting(product.sku)} aria-label={`Tell me when ${product.name} is back`}>
+        {waiting ? "We'll tell you" : "Tell me"}
+      </button>
+    );
+  }
   if (qty > 0) return <Stepper product={product} qty={qty} onChange={change} />;
   return <button type="button" className="add" onClick={() => change(1)} aria-label={`Add ${product.name}`}>Add</button>;
 }
@@ -35,7 +42,7 @@ export function Price({ product: { unitPrice, listPrice } }) {
 
 /** The one thing worth knowing about this product's stock, if anything. */
 export function stockNote({ available, surge, maxPerOrder }) {
-  if (available === 0) return null;
+  if (available === 0) return "Sold out";
   if (available <= LOW_STOCK) return `Only ${available} left`;
   if (surge) return `Up to ${maxPerOrder} per order`;
   return null;

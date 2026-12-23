@@ -49,6 +49,14 @@ test("words that fit only some products still show what is close", () => {
   assert.ok(related.some((p) => p.name === "Masala chips"));
 });
 
+test("a dish we don't sell shows what goes into it, as related items", () => {
+  const near = (query) => { const { matches, related } = searchProducts(products, query); assert.equal(matches.length, 0, query); return related.slice(0, 3).map((p) => p.name); };
+  assert.deepEqual(near("pizza"), ["Pav buns", "Cheese slices", "Tomato"]);
+  assert.deepEqual(near("biryani"), ["Sona masoori rice", "Onion", "Curd"]);
+  assert.deepEqual(near("piza"), []); // too short to guess
+  assert.deepEqual(near("chiken"), ["Eggs", "Onion", "Tomato"]);
+});
+
 test("nonsense finds nothing, and sold out items come last", () => {
   assert.deepEqual(searchProducts(products, "xqzv"), { matches: [], related: [] });
   assert.deepEqual(searchProducts(products, " ?! "), { matches: [], related: [] });

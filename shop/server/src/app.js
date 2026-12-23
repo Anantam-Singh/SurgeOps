@@ -3,7 +3,8 @@ const cors = require("cors");
 const { CLIENT_URL, SURGE_PRICING, RAZORPAY_KEY_ID, DELIVERY_RADIUS_KM, GEOCODER_URL, MAP_TILE_URL } = require("./config");
 const { inventory, getSurges, ShopError } = require("./upstream");
 const { applySurge, quoteCart } = require("./surgeRules");
-const razorpay = require("./razorpay");
+const provider = require("./provider");
+const practice = require("./practicePayments");
 const payments = require("./payments");
 const { nearestWarehouse, readLocation } = require("./delivery");
 const { addressAt, findPlaces } = require("./places");
@@ -15,6 +16,7 @@ app.use(cors({ origin: CLIENT_URL }));
 app.use(express.json({ limit: "50kb" }));
 
 const ok = (res, data, status = 200) => res.status(status).json({ success: true, data, error: null });
+const MAX_TIP = 500;
 const invalid = (message) => new ShopError("VALIDATION_ERROR", message, 400);
 
 async function loadCatalog(storeId) {
@@ -35,7 +37,13 @@ function readItems(items) {
   return items;
 }
 
-const publicOrder = ({ payment, customer, key, ...order }) => ({ ...order, paymentMethod: payment.method, refund: payment.refund });
+const publicOrder = ({ payment, customer, key, ...order }) => ({
+  ...order,
+  paymentMethod: payment.method,
+  paidWith: payment.paidWith, // upi, card, netbanking...; null until paid online
+  practice: Boolean(payment.providerOrderId?.startsWith("practice_")),
+  refund: payment.refund,
+});
 
 const ordersOf = (customerId) => inventory(`/orders?customerId=${encodeURIComponent(customerId)}`);
 const isFirstOrder = async (customerId) => !(await ordersOf(customerId)).some((o) => o.status === "placed");
@@ -54,19 +62,21 @@ const readPhone = (value) => {
   return digits;
 };
 
-/** Only the nearest warehouse may sell to an address, and only within range. */
+/** Only the nearest warehouse may sell to an address, and only within range. Returns the delivery time. */
 async function checkService(location, storeId) {
   const found = nearestWarehouse(await inventory("/stores"), location);
   if (!found?.inRange) throw new ShopError("SERVICE_NOT_AVAILABLE", `Service not available. We deliver within ${DELIVERY_RADIUS_KM} km of our warehouses.`, 409);
   if (found.store.id !== storeId) throw new ShopError("STORE_CHANGED", `${found.store.name} is the closest warehouse to this address. Check your cart again.`, 409);
+  return found.etaMinutes;
 }
 
 app.get("/api/health", (req, res) => ok(res, { service: "shop" }));
 
 app.get("/api/config", (req, res) =>
   ok(res, {
-    onlinePayment: razorpay.enabled,
-    testMode: RAZORPAY_KEY_ID.startsWith("rzp_test_"),
+    onlinePayment: provider.enabled,
+    // practice: a stand-in without Razorpay; test: Razorpay without real money
+    paymentMode: provider === practice ? "practice" : RAZORPAY_KEY_ID.startsWith("rzp_test_") ? "test" : "live",
     radiusKm: DELIVERY_RADIUS_KM,
     tileUrl: MAP_TILE_URL,
     placeSearch: Boolean(GEOCODER_URL),
@@ -126,7 +136,7 @@ app.post("/api/coupons/check", async (req, res) => {
  * once /payment/confirm says it is placed.
  */
 app.post("/api/orders", async (req, res) => {
-  const { storeId, customerId, idempotencyKey, expectedTotal, paymentMethod = "cash", couponCode, note = "" } = req.body ?? {};
+  const { storeId, customerId, idempotencyKey, expectedTotal, paymentMethod = "cash", couponCode, note = "", tip = 0 } = req.body ?? {};
   const items = readItems(req.body?.items);
   const customer = {
     id: readText(customerId, 64, "Reload the page and try again."),
@@ -139,8 +149,9 @@ app.post("/api/orders", async (req, res) => {
   const key = readText(idempotencyKey, 64, "Reload the page and try again.");
 
   if (typeof note !== "string" || note.length > 120) throw invalid("The delivery note is too long.");
+  if (!Number.isInteger(tip) || tip < 0 || tip > MAX_TIP) throw invalid(`A tip can be up to ₹${MAX_TIP}.`);
   if (paymentMethod !== "cash" && paymentMethod !== "online") throw invalid("Choose how to pay.");
-  if (paymentMethod === "online" && !razorpay.enabled) throw payments.unavailable();
+  if (paymentMethod === "online" && !provider.enabled) throw payments.unavailable();
   const answer = async (order) =>
     ok(res, { ...publicOrder(order), ...(order.status === "awaiting_payment" && { payment: await payments.start(order) }) }, 201);
 
@@ -148,7 +159,7 @@ app.post("/api/orders", async (req, res) => {
   const previous = await inventory(`/orders/lookup?${new URLSearchParams({ customerId: customer.id, key })}`);
   if (previous && previous.status !== "cancelled") return answer(previous);
 
-  await checkService(customer.location, storeId);
+  const etaMinutes = await checkService(customer.location, storeId);
   const { products } = await loadCatalog(storeId);
   const quote = quoteCart(items, products);
   let coupon = null;
@@ -156,7 +167,7 @@ app.post("/api/orders", async (req, res) => {
     coupon = applyCoupon(couponCode, quote.total, { isFirstOrder: await isFirstOrder(customer.id) });
     if (coupon.reason) throw new ShopError("COUPON_REFUSED", coupon.reason, 409);
   }
-  if (quote.changes.length > 0 || quote.total - (coupon?.discount ?? 0) !== expectedTotal) {
+  if (quote.changes.length > 0 || quote.total - (coupon?.discount ?? 0) + tip !== expectedTotal) {
     const message = quote.changes.map((c) => c.message).join(" ") || "Prices changed while you were shopping. Check the new total.";
     throw new ShopError("CART_CHANGED", message, 409, quote);
   }
@@ -171,6 +182,8 @@ app.post("/api/orders", async (req, res) => {
       paymentMethod,
       note,
       coupon,
+      tip,
+      etaMinutes,
     },
   });
   await answer(order);
@@ -183,11 +196,18 @@ async function findOwnOrder(req) {
   return order;
 }
 
+/** The practice window's Pay button. Answers what Razorpay would give the browser. */
+app.post("/api/orders/:id/payment/practice", async (req, res) => {
+  const proof = provider === practice ? practice.approve((await findOwnOrder(req)).payment.providerOrderId, req.body.method) : null;
+  if (!proof) throw new ShopError("NOT_FOUND", "This practice payment is no longer open. Start again from your cart.", 404);
+  ok(res, proof);
+});
+
 /** Razorpay told the browser that the payment succeeded. */
 app.post("/api/orders/:id/payment/confirm", async (req, res) => {
   const order = await findOwnOrder(req);
   const { paymentId, signature } = req.body;
-  if (typeof paymentId !== "string" || !order.payment.providerOrderId || !razorpay.isSignatureValid(order.payment.providerOrderId, paymentId, signature)) {
+  if (typeof paymentId !== "string" || !order.payment.providerOrderId || !provider.isSignatureValid(order.payment.providerOrderId, paymentId, signature)) {
     throw new ShopError("PAYMENT_NOT_VERIFIED", "This payment couldn't be verified, so the order wasn't placed.", 400);
   }
   ok(res, publicOrder(await payments.settle(order)));
@@ -209,6 +229,13 @@ app.post("/api/orders/:id/cancel", async (req, res) => {
     );
   }
   ok(res, publicOrder(order));
+});
+
+/** What the shopper thought of a delivered order. The store sees it. */
+app.post("/api/orders/:id/feedback", async (req, res) => {
+  const { id } = await findOwnOrder(req);
+  const { rating, comment = "" } = req.body;
+  ok(res, publicOrder(await inventory(`/orders/${encodeURIComponent(id)}/feedback`, { method: "POST", body: { rating, comment } })));
 });
 
 /** customerId is a random id kept in the shopper's browser. */

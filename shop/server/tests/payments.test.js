@@ -62,6 +62,7 @@ function inventoryStandIn() {
     order.payment.refund = order.payment.method === "online" ? "due" : null;
     ok(res, order);
   });
+  app.post("/api/internal/orders/:id/feedback", ({ params, body }, res) => ok(res, Object.assign(inv.orders.get(params.id), { feedback: body })));
   app.post("/api/internal/orders/:id/refunded", ({ params }, res) => {
     inv.orders.get(params.id).payment.refund = "sent";
     ok(res, true);
@@ -69,7 +70,7 @@ function inventoryStandIn() {
   app.post("/api/internal/orders", ({ body }, res) => {
     const order = {
       id: `inv${inv.next++}`, key: body.idempotencyKey, storeId: body.storeId, customer: body.customer, items: body.items,
-      total: body.items.reduce((s, i) => s + i.qty * i.unitPrice, 0) - (body.coupon?.discount ?? 0), placedAt: new Date(),
+      total: body.items.reduce((s, i) => s + i.qty * i.unitPrice, 0) - (body.coupon?.discount ?? 0) + (body.tip ?? 0), tip: body.tip, etaMinutes: body.etaMinutes, placedAt: new Date(),
       status: body.paymentMethod === "online" ? "awaiting_payment" : "placed",
       payment: { method: body.paymentMethod, providerOrderId: null },
     };
@@ -85,7 +86,7 @@ function inventoryStandIn() {
     if (params.step === "unclaim") order.status = "awaiting_payment";
     if (params.step === "paid") {
       order.status = "placed";
-      order.payment.paymentId = body.paymentId;
+      Object.assign(order.payment, body);
     }
     if (params.step === "cancel") {
       if (order.status !== "awaiting_payment") return refuse(res);
@@ -119,7 +120,7 @@ test("paying online", async (t) => {
     storeId: "s1", idempotencyKey, name: "Asha", address: "12 Road", location: NEAR, items: [{ sku: "COLA", qty }], expectedTotal: 40 * qty, paymentMethod: "online",
   }));
   const pay = (order, status = "authorized", amount = order.payment.amount) => {
-    const payment = { id: `pay_${order.id}`, status, amount, currency: "INR" };
+    const payment = { id: `pay_${order.id}`, status, amount, currency: "INR", method: "upi" };
     rzp.orders.get(order.payment.providerOrderId).payments.push(payment);
     const signature = createHmac("sha256", SECRET).update(`${order.payment.providerOrderId}|${payment.id}`).digest("hex");
     return { payment, proof: { paymentId: payment.id, signature } };
@@ -132,8 +133,9 @@ test("paying online", async (t) => {
     assert.equal(order.payment.amount, 8000);
     const { payment, proof } = pay(order);
     const { data } = await post(`/orders/${order.id}/payment/confirm`, proof);
-    assert.equal(data.status, "placed");
+    assert.deepEqual([data.status, data.paidWith, data.practice], ["placed", "upi", false]);
     assert.equal(payment.status, "captured");
+    assert.equal((await post(`/orders/${order.id}/payment/practice`, { method: "upi" })).error.code, "NOT_FOUND"); // Razorpay is on
     assert.equal((await post(`/orders/${order.id}/payment/confirm`, proof)).data.status, "placed");
   });
 
@@ -241,6 +243,19 @@ test("paying online", async (t) => {
     const stored = inv.orders.get(data.id);
     assert.deepEqual([stored.storeId, stored.customer.phone, stored.customer.location], ["s1", "9876543210", NEAR]);
     assert.equal(inv.onHand, 9);
+  });
+
+  await t.test("a tip is part of the total, and ratings reach only the shopper's own order", async () => {
+    inv.onHand = 10;
+    const order = (tip, expectedTotal) => post("/orders", {
+      storeId: "s1", idempotencyKey: `key-${++key}`, name: "Asha", address: "12 Road", location: NEAR, items: [{ sku: "COLA", qty: 1 }], tip, expectedTotal,
+    });
+    const { data } = await order(20, 60);
+    assert.deepEqual([data.total, data.tip, data.etaMinutes], [60, 20, 6]);
+    assert.equal((await order(20, 40)).error.code, "CART_CHANGED");
+    for (const bad of [-1, 2.5, 501, "20"]) assert.equal((await order(bad, 40)).error.code, "VALIDATION_ERROR");
+    assert.deepEqual((await post(`/orders/${data.id}/feedback`, { rating: 4, comment: "Quick", extra: 1 })).data.feedback, { rating: 4, comment: "Quick" });
+    assert.equal((await post(`/orders/${data.id}/feedback`, { rating: 1, customerId: "someone-else" })).error.code, "NOT_FOUND");
   });
 
   await t.test("if Razorpay is down, nothing stays reserved", async () => {

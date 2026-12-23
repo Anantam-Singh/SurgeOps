@@ -4,7 +4,8 @@ if (!INTEGRATION_KEY) {
   process.exit(1);
 }
 
-const razorpay = require("./razorpay");
+const provider = require("./provider");
+const practice = require("./practicePayments");
 const { startSweep } = require("./payments");
 
 require("./app").listen(PORT, (err) => {
@@ -13,6 +14,7 @@ require("./app").listen(PORT, (err) => {
     process.exit(1);
   }
   console.log(`Shop server on http://localhost:${PORT}`);
-  if (razorpay.enabled) startSweep();
-  else console.log("Online payment is off. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to server/.env to turn it on.");
+  if (provider.enabled) startSweep();
+  if (provider === practice) console.log("Online payments are for practice only: no money moves. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to server/.env for real ones.");
+  else if (!provider.enabled) console.log("Online payment is off. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to server/.env to turn it on.");
 });
