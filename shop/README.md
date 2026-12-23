@@ -91,8 +91,8 @@ after paying, the server finds the payment within a minute. Cancelling a paid or
 
 ## Publishing
 
-`render.yaml` sets this app up on [Render](https://render.com) as one service: the server also delivers the website.
-The steps for all three apps are in SurgeOps' `docs/PUBLISHING.md`.
+SurgeOps' [publishing guide](https://github.com/Anantam-Singh/SurgeOps/blob/main/docs/PUBLISHING.md) puts all three apps online
+together, this one from this repository. The server also delivers the website.
 
 ## Tests
 

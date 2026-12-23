@@ -1,8 +1,24 @@
-# Hosting on Render (https://render.com/docs/blueprint-spec). Render asks for every
-# value marked "sync: false" when you create the Blueprint.
+# Publishes all three apps on Render (https://render.com/docs/blueprint-spec).
+# docs/PUBLISHING.md has the steps. Render asks for every value marked "sync: false".
+# The names below decide the addresses. If you change one, change the addresses too.
+envVarGroups:
+  - name: jhatpat-shared
+    envVars:
+      # The three apps prove to each other who they are with this. Render makes it up.
+      - key: INTEGRATION_KEY
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: TZ
+        value: Asia/Kolkata
+
 services:
+  # Stockroom: stores, stock, orders and staff
   - type: web
-    name: surgeops
+    name: jhatpat-stockroom
+    repo: https://github.com/Anantam-Singh/Stock_Room
     runtime: node
     plan: free
     region: singapore
@@ -10,27 +26,67 @@ services:
     startCommand: npm --prefix server start
     healthCheckPath: /api/health
     envVars:
-      - key: NODE_ENV
-        value: production
-      - key: TZ
-        value: Asia/Kolkata
-      # From MongoDB Atlas, ending in /surgeops_network
-      - key: MONGO_URI
+      - fromGroup: jhatpat-shared
+      - key: MONGO_URI # from MongoDB Atlas, exactly as it gives it, with the password filled in
+        sync: false
+      - key: MONGO_DB
+        value: surgeops_inventory
+      - key: ADMIN_EMAIL # the owner's sign-in
+        sync: false
+      - key: ADMIN_PASSWORD
         sync: false
       - key: JWT_SECRET
         generateValue: true
-      # The same long random text in Stockroom, Jhatpat and SurgeOps.
-      - key: INTEGRATION_KEY
+      - key: START_WITH_DEMO # six stores and 45 products, added once
+        value: "on"
+      - key: SURGEOPS_API_URL
+        value: https://jhatpat-surgeops.onrender.com
+
+  # SurgeOps: surge alerts and transfers
+  - type: web
+    name: jhatpat-surgeops
+    repo: https://github.com/Anantam-Singh/SurgeOps
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm --prefix server ci --omit=dev && npm --prefix client ci --include=dev && npm --prefix client run build
+    # A free server has 512 MB.
+    startCommand: cd server && node --max-old-space-size=320 src/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - fromGroup: jhatpat-shared
+      - key: MONGO_URI # the same text as for Stockroom
         sync: false
-      # Stockroom's address
+      - key: MONGO_DB
+        value: surgeops_network
+      - key: INTEGRATION_ACCOUNT_EMAIL # the sign-in; the account is made at the first start
+        sync: false
+      - key: ACCOUNT_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: START_WITH_DEMO # three weeks of supermarket sales, added once
+        value: "on"
+      - key: SIGN_UP # nobody else can make an account
+        value: "off"
       - key: INVENTORY_API_URL
-        sync: false
-      # This app's own address
-      - key: CLIENT_URL
-        sync: false
-      # The same address again
-      - key: SERVER_BASE_URL
-        sync: false
-      # Retraining is slow on a free server, so every six hours.
-      - key: RECALIBRATION_CRON
+        value: https://jhatpat-stockroom.onrender.com
+      - key: RECALIBRATION_CRON # training is slow on a free server
         value: "0 */6 * * *"
+
+  # Jhatpat: the shop
+  - type: web
+    name: jhatpat
+    repo: https://github.com/Anantam-Singh/JhatPat
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm --prefix server ci --omit=dev && npm --prefix client ci --include=dev && npm --prefix client run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/health
+    envVars:
+      - fromGroup: jhatpat-shared
+      - key: INVENTORY_API_URL
+        value: https://jhatpat-stockroom.onrender.com
+      - key: SURGEOPS_API_URL
+        value: https://jhatpat-surgeops.onrender.com

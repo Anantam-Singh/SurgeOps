@@ -1,9 +1,14 @@
 # Publishing the three apps
 
-Each app becomes one service at one address: its server also delivers its website. The files `render.yaml` in
-SurgeOps, [Stock_Room](https://github.com/Anantam-Singh/Stock_Room) and
-[JhatPat](https://github.com/Anantam-Singh/JhatPat) set this up on [Render](https://render.com). Any host that can keep a
-Node.js server running works too. Vercel is not a good fit: the servers do work between requests.
+[`render.yaml`](../render.yaml) puts all three apps on [Render](https://render.com) in one go, each from its own
+repository. Each app is one service at one address: its server also delivers its website. The data goes into a free
+MongoDB Atlas database.
+
+| App | Address |
+|---|---|
+| Jhatpat, the shop | https://jhatpat.onrender.com |
+| Stockroom | https://jhatpat-stockroom.onrender.com |
+| SurgeOps | https://jhatpat-surgeops.onrender.com |
 
 ## Before you start
 
@@ -17,42 +22,42 @@ Node.js server running works too. Vercel is not a good fit: the servers do work 
 
 ## 1. The database
 
-1. In [MongoDB Atlas](https://www.mongodb.com/products/platform/atlas-database), create a free cluster in Mumbai or Singapore.
+1. In [MongoDB Atlas](https://cloud.mongodb.com), create a free cluster in Singapore, where the apps run too.
 2. Create a database user with a long random password.
-3. Under network access, allow the addresses your host uses. Render lists them on each service's Connect menu.
-4. Copy the connection string. Stockroom uses it with `/surgeops_inventory` before the `?`, SurgeOps with `/surgeops_network`.
+3. Copy the connection string for Node.js and put that password in it. Both apps that store data use the same string, each
+   with its own database.
 
 ## 2. The apps
 
-Make one long random text for `INTEGRATION_KEY` and use it in all three:
+In Render choose **New**, **Blueprint**, and pick the SurgeOps repository. It asks for:
 
-```
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
+| App | Setting | What to fill in |
+|---|---|---|
+| Stockroom | `MONGO_URI` | the connection string |
+| | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the sign-in you want for Stockroom |
+| SurgeOps | `MONGO_URI` | the same connection string |
+| | `INTEGRATION_ACCOUNT_EMAIL`, `ACCOUNT_PASSWORD` | the sign-in you want for SurgeOps |
 
-In Render choose **New**, **Blueprint**, pick the repo and fill in what it asks for. Start with Stockroom, then SurgeOps,
-then Jhatpat. An app's address is usually `https://<name>.onrender.com`. If Render gives another one, correct it in the
-other apps' environment settings.
+The demo passwords are refused. Everything else is filled in: the apps' shared key, their addresses and settings.
 
-A published Jhatpat takes only cash until you fill in `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Practice payments work
-on your own computer only.
+## 3. Let the apps reach the database
 
-Stockroom won't start with the demo password. Choose your own.
+Atlas refuses every address you haven't allowed. In Render, open a service, choose **Connect** and then **Outbound**, and
+add those address ranges in Atlas under **Network Access**. Then choose **Manual Deploy** on Stockroom and SurgeOps.
 
-## 3. SurgeOps' account and history
-
-On your computer, in the SurgeOps folder, with the Atlas string for `surgeops_network`:
-
-```
-$env:MONGO_URI = "mongodb+srv://..."
-npm --prefix server run demo:data
-npm --prefix server run set-password -- --email=demo@surgeops.local --password="your own password"
-Remove-Item Env:MONGO_URI
-```
-
-`demo:data` loads three weeks of supermarket sales and some made-up surges. For a real start, sign up in SurgeOps instead
-and set `INTEGRATION_ACCOUNT_EMAIL` to that account.
+At their first start the apps add six stores, 45 products and three weeks of supermarket sales by themselves. For a
+network of your own, set `START_WITH_DEMO` to `off` on both before that.
 
 ## 4. Check it
 
 Open Jhatpat, order one item with cash, and see it appear in Stockroom under **Orders**, then in SurgeOps.
+
+## Later
+
+- **Passwords:** change `ADMIN_PASSWORD` or `ACCOUNT_PASSWORD` in Render's environment settings.
+- **Online payment:** a published Jhatpat takes only cash until you add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to its
+  environment settings. Practice payments work on your own computer only.
+- **Address search:** `GEOCODER_URL` set to `off` turns it off in Jhatpat.
+- **Updates:** Render publishes every push to `main`.
+- **Another host:** any host that keeps a Node.js server running works, with the same settings. Vercel is not a good fit:
+  the servers do work between requests.
