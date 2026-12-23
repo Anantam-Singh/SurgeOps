@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { forecastDay, recentAccuracy } = require("../src/engine/dailyForecast");
+const { forecastDay, recentAccuracy, corrections } = require("../src/engine/dailyForecast");
 
 const PATTERN = [80, 80, 90, 90, 100, 140, 120]; // averages 100
 const days = (n, make) => Array.from({ length: n }, (_, d) => make(d));
@@ -48,6 +48,21 @@ test("follows a level that moved, and never divides by zero", () => {
   assert.ok(forecastDay(grown)[0][0] > 135);
   assert.deepEqual(forecastDay(days(21, () => [[0]])), [[null]]);
   assert.equal(recentAccuracy(regular.slice(0, 14)), null);
+});
+
+test("corrects a category that keeps selling below its forecast, and nothing else", () => {
+  // Fruit going out of season: 6% less every day. Snacks stay as they are.
+  const uneven = (d) => 1 + 0.05 * Math.sin(d * 2.4);
+  const fading = days(28, (d) => [[Math.round(PATTERN[d % 7] * uneven(d)), Math.round(900 * 0.94 ** d)]]);
+  for (const ahead of [1, 2]) {
+    const [snacks, fruit] = corrections(fading, ahead, 1);
+    assert.ok(fruit < 0.95 && fruit >= 0.6, `fruit ${fruit}`);
+    assert.ok(Math.abs(snacks - 1) < 0.06, `snacks ${snacks}`);
+  }
+  assert.deepEqual(corrections(fading.slice(0, 20), 1, 1), [1, 1]); // too few days to judge
+  assert.deepEqual(corrections([], 1, 1), []);
+  const newStore = fading.map((day, d) => [day[0], d < 24 ? [0, 0] : [50, 50]]);
+  assert.ok(corrections(newStore, 1, 1).every(Number.isFinite));
 });
 
 test("compares what is still needed with the stock on hand", () => {

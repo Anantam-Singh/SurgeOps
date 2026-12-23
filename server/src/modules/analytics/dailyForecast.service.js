@@ -10,7 +10,7 @@ const { forecastDay, recentAccuracy } = require("../../engine/dailyForecast");
 const { occasionsNear, occasionEffect } = require("../../engine/occasions");
 const env = require("../../config/env");
 
-const HISTORY_DAYS = 28;
+const HISTORY_DAYS = 42; // four weeks to forecast from, two more to check the correction on
 
 const midnight = (now, days = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
 const dayKey = (date) =>
