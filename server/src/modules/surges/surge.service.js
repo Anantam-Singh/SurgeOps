@@ -51,17 +51,12 @@ async function detectForAreaCategories(area, categories, windowMinutes, preFetch
         // Demand has subsided since a prior alert opened — close it out so the
         // UI stops showing a stale "critical" badge for activity that's no
         // longer happening.
-        await surgeRepository.resolveOpenAlert(area._id, category, null);
+        const ended = await surgeRepository.resolveOpenAlert(area._id, category, null);
+        if (ended) await hooks.run("post", "surge.resolved", { alert: ended });
         continue;
       }
 
-      const existing = await surgeRepository.findOpenAlert(area._id, category, null);
-      if (existing) continue;
-
-      const alert = await surgeRepository.create({
-        areaId: area._id,
-        category,
-        sku: null,
+      const reading = {
         baselineDemand: Math.round(result.baselineDemand * 10) / 10,
         currentDemand: result.currentDemand,
         surgePercentage: Math.round(result.surgePercentage * 100) / 100,
@@ -78,6 +73,22 @@ async function detectForAreaCategories(area, categories, windowMinutes, preFetch
           weekendFactor: result.weekendFactor,
           minZScore: result.minZScore,
         },
+      };
+
+      // Still surging: keep the numbers and severity current, so a warning that
+      // grows into a critical surge is shown (and acted on) as one.
+      const existing = await surgeRepository.findOpenAlert(area._id, category, null);
+      if (existing) {
+        await surgeRepository.updateOpenAlert(existing._id, reading);
+        await hooks.run("post", "surge.continued", { alert: existing });
+        continue;
+      }
+
+      const alert = await surgeRepository.create({
+        areaId: area._id,
+        category,
+        sku: null,
+        ...reading,
         status: "open",
         detectorStrategy: result.detectorStrategy,
         detectedAt: new Date(),

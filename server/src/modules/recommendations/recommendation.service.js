@@ -8,6 +8,9 @@ const AppError = require("../../middleware/AppError");
 const { computeDeficit, findBestSource } = require("../../engine/recommender/transferRecommender");
 const demandForecastModel = require("../../engine/ml/demandForecastModel");
 const { describeFeature } = require("../../engine/ml/features");
+const userRepository = require("../users/user.repository");
+const { INTEGRATION_ACCOUNT_EMAIL } = require("../../config/env");
+const { requestTransfer } = require("../integrations/inventoryClient");
 const aiService = require("../../ai/aiService");
 const hooks = require("../../middleware/hooks/registry");
 
@@ -25,6 +28,9 @@ async function derivePerishableRisk(category) {
 }
 
 async function gatherCandidateAreas(targetArea) {
+  // Stock can only move between stores the same system manages: stores linked
+  // to the Inventory app trade with each other, unlinked ones likewise.
+  const canTrade = (area) => Boolean(area.inventoryStoreId) === Boolean(targetArea.inventoryStoreId);
   const neighborIds = targetArea.neighbors || [];
   const neighborAreas = neighborIds.length
     ? (await Promise.all(neighborIds.map((id) => areaRepository.findById(id)))).filter(Boolean)
@@ -32,14 +38,14 @@ async function gatherCandidateAreas(targetArea) {
 
   // Neighbors must still belong to the same account — a manually-set neighbor
   // list shouldn't be able to route stock out of someone else's store.
-  const ownedNeighborAreas = neighborAreas.filter((a) => a.ownerId === targetArea.ownerId);
+  const ownedNeighborAreas = neighborAreas.filter((a) => a.ownerId === targetArea.ownerId && canTrade(a));
   if (ownedNeighborAreas.length > 0) return ownedNeighborAreas;
 
   const [lng, lat] = targetArea.geo.coordinates;
   // Candidate transfer sources are restricted to the same account — never
   // suggest sourcing stock from another account's fulfillment centers.
   const nearAreas = await areaRepository.findAll({ near: { lat, lng }, ownerId: targetArea.ownerId });
-  return nearAreas.filter((a) => a._id.toString() !== targetArea._id.toString()).slice(0, 5);
+  return nearAreas.filter((a) => a._id.toString() !== targetArea._id.toString() && canTrade(a)).slice(0, 5);
 }
 
 async function tryGenerateRationale({ targetArea, sourceArea, category, match, deficit, mlPrediction }) {
@@ -92,6 +98,7 @@ async function getMlPrediction({ targetArea, category }) {
   });
 }
 
+/** The transfer that would help with a surge, or null if the store has enough stock for it. */
 async function generateRecommendation({ alertId, withAiRationale = true, ownerId }) {
   // Direct id lookup — the previous findAll({}) pulled every account's alerts
   // into memory just to pick one out by id, which does not scale.
@@ -121,6 +128,8 @@ async function generateRecommendation({ alertId, withAiRationale = true, ownerId
   // Forward-looking: cover whichever is larger — the current buffer gap, or what the
   // model expects demand to be over the next window.
   const deficit = Math.max(snapshotDeficit, mlPrediction.predictedDemand ?? 0);
+
+  if (deficit < 1) return null;
 
   const candidateAreas = await gatherCandidateAreas(targetArea);
   const perishableRisk = await derivePerishableRisk(category);
@@ -160,6 +169,27 @@ async function applyCapacityShift({ targetAreaId, sourceAreaId, sku, transferQty
   if (sourceAreaId) await areaRepository.applyStockDelta(sourceAreaId, sku, -transferQty);
 }
 
+/**
+ * Inventory owns the stock of linked stores, so it makes the move and reports
+ * how much it could spare; the new levels come back with its next stock sync.
+ */
+async function transferInInventory(recommendation, targetArea) {
+  const sourceArea = await areaRepository.findById(recommendation.sourceAreaId);
+  const integrationUser = await userRepository.findByEmail(INTEGRATION_ACCOUNT_EMAIL);
+  const isInventoryAccount = integrationUser?._id.toString() === targetArea.ownerId;
+  if (!isInventoryAccount || !sourceArea?.inventoryStoreId || sourceArea.ownerId !== targetArea.ownerId) {
+    throw new AppError("NOT_LINKED", "The sending store isn't in the Inventory app, so this transfer can't be made.", 409);
+  }
+  const { movedUnits } = await requestTransfer({
+    recommendationId: recommendation._id.toString(),
+    fromStoreId: sourceArea.inventoryStoreId,
+    toStoreId: targetArea.inventoryStoreId,
+    category: recommendation.sku,
+    units: recommendation.transferQty,
+  });
+  return recommendationRepository.setMovedUnits(recommendation._id, movedUnits);
+}
+
 async function updateRecommendationStatus(id, status, ownerId) {
   if (!VALID_STATUSES.includes(status)) {
     throw new AppError("VALIDATION_ERROR", `status must be one of: ${VALID_STATUSES.join(", ")}`, 400);
@@ -172,7 +202,7 @@ async function updateRecommendationStatus(id, status, ownerId) {
 
   // Confirms the recommendation's target area is actually theirs before
   // letting them accept/reject it (accepting also moves real inventory).
-  await areaService.getAreaById(recommendation.targetAreaId, ownerId);
+  const targetArea = await areaService.getAreaById(recommendation.targetAreaId, ownerId);
 
   const alreadyApplied = CAPACITY_APPLIED_STATUSES.includes(recommendation.status);
   const willApply = CAPACITY_APPLIED_STATUSES.includes(status);
@@ -183,6 +213,15 @@ async function updateRecommendationStatus(id, status, ownerId) {
     // move stock exactly once, not twice.
     const claimed = await recommendationRepository.claimStatusTransition(id, status, CAPACITY_APPLIED_STATUSES);
     if (claimed) {
+      if (targetArea.inventoryStoreId && claimed.sourceAreaId && claimed.transferQty) {
+        try {
+          return await transferInInventory(claimed, targetArea);
+        } catch (err) {
+          // Nothing confirmed: put the suggestion back so it can be retried.
+          await recommendationRepository.updateStatus(id, recommendation.status);
+          throw err;
+        }
+      }
       await applyCapacityShift(claimed);
       return claimed;
     }
@@ -197,6 +236,15 @@ async function updateRecommendationStatus(id, status, ownerId) {
 // a surge alert is detected, so the frontend only has to poll/read — never orchestrate.
 hooks.register("post", "surge.detected", async (ctx) => {
   await generateRecommendation({ alertId: ctx.alert._id.toString() });
+});
+
+// A store with enough stock at first may run short while the surge goes on.
+hooks.register("post", "surge.continued", async (ctx) => {
+  await generateRecommendation({ alertId: ctx.alert._id.toString() });
+});
+
+hooks.register("post", "surge.resolved", async (ctx) => {
+  await recommendationRepository.expireForAlert(ctx.alert._id.toString());
 });
 
 module.exports = { generateRecommendation, updateRecommendationStatus };

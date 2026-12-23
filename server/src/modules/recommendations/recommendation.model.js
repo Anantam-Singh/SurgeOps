@@ -23,7 +23,7 @@ const featureImportanceSchema = new mongoose.Schema(
   { _id: false }
 );
 
-// Output of engine/ml/demandForecastModel.js (boosting + GLM ensemble) — the
+// Output of engine/ml/demandForecastModel.js (two boosters, averaged) — the
 // forecast that made transferQty forward-looking instead of a snapshot heuristic.
 const mlPredictionSchema = new mongoose.Schema(
   {
@@ -50,7 +50,8 @@ const recommendationSchema = new mongoose.Schema(
     confidence: { type: Number, min: 0, max: 1, default: null },
     status: {
       type: String,
-      enum: ["suggested", "accepted", "rejected", "executed"],
+      // expired: the surge ended before anyone decided
+      enum: ["suggested", "accepted", "rejected", "executed", "expired"],
       default: "suggested",
     },
     schemaVersion: { type: Number, default: 1 },

@@ -13,4 +13,6 @@ router.use(requireAuth);
 router.get("/area-demand", analyticsController.areaDemand);         // GET /api/analytics/area-demand?areaId=&category=&windowMinutes=
 router.get("/velocity-curve", analyticsController.velocityCurve);   // GET /api/analytics/velocity-curve?areaId=&category=&windowMinutes=&points=
 
+router.get("/daily-forecast", analyticsController.dailyForecast);   // GET /api/analytics/daily-forecast
+
 module.exports = router;

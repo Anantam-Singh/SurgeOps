@@ -57,7 +57,7 @@ async function createOrder(payload, ownerId) {
   await areaService.getAreaById(areaId, ownerId);
 
   const totalAmount = await computeTotalAmount(items);
-  const order = await orderRepository.create({ ...payload, totalAmount });
+  const order = await orderRepository.create({ ...payload, externalId: undefined, totalAmount });
 
   // Fire-and-forget: don't block the HTTP response on detection/engine work.
   // Person B's surge engine registers a handler on "order.created" — this

@@ -19,10 +19,15 @@ const env = {
   AI_MODEL: process.env.AI_MODEL,
   GEMINI_KEY: process.env.GEMINI_KEY,
   OPENAI_KEY: process.env.OPENAI_KEY,
+  OCCASION_EFFECTS: process.env.OCCASION_EFFECTS !== "off",
   OPENWEATHER_API_KEY: process.env.OPENWEATHER_API_KEY,
   RECALIBRATION_CRON: process.env.RECALIBRATION_CRON,
   CLIENT_URL: process.env.CLIENT_URL,
   SERVER_BASE_URL: process.env.SERVER_BASE_URL,
+  // Connection to the Inventory and shop apps (see modules/integrations).
+  INTEGRATION_KEY: process.env.INTEGRATION_KEY,
+  INTEGRATION_ACCOUNT_EMAIL: process.env.INTEGRATION_ACCOUNT_EMAIL || "demo@surgeops.local",
+  INVENTORY_API_URL: process.env.INVENTORY_API_URL || "http://localhost:5100",
 };
 
 /**

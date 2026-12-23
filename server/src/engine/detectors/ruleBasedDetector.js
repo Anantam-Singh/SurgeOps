@@ -20,6 +20,28 @@ const STRATEGY_NAME = "rule_based_v2";
 // Overridable via config defaults.minZScore.
 const DEFAULT_MIN_Z_SCORE = 2.5;
 const SUSTAINED_WINDOWS = 2;
+// Normal level assumed for an hour in which a store usually sells nothing (the
+// middle of the night). Without it a rush at such an hour could never raise an
+// alert, because no percentage can be worked out from zero. At 2 units it takes
+// about 7 within the hour, so one ordinary basket isn't mistaken for a surge.
+const QUIET_HOUR_BASELINE = 2;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What the detector counts as normal: the usual demand, but at least
+ * QUIET_HOUR_BASELINE for each hourly window, once the store has a sales
+ * history. null or 0 means there is nothing to compare with yet.
+ */
+function normalLevel(usual, history, windows = 1) {
+  const least = QUIET_HOUR_BASELINE * windows;
+  return usual !== null && usual < least && hasSalesHistory(history) ? least : usual;
+}
+
+/** True if the store sold this category at any time before the last 24 hours. */
+function hasSalesHistory({ orders, category, sku, referenceTime = new Date() }) {
+  const before = referenceTime.getTime() - DAY_MS;
+  return orders.some((o) => o.placedAt < before && o.items.some((i) => i.category === category && (!sku || i.sku === sku)));
+}
 
 function deriveSeverity(surgePercentage, threshold) {
   const ratio = surgePercentage / threshold;
@@ -38,7 +60,7 @@ async function detectSurge({ orders, area, category, sku, windowMinutes, referen
   const cfg = await getActiveConfig();
   const resolvedWindow = windowMinutes ?? cfg.defaults?.windowMinutes ?? 60;
 
-  const { baseline, sampleSize } = calculateBaselineDemand({
+  const { baseline: usual, sampleSize } = calculateBaselineDemand({
     orders,
     category,
     sku,
@@ -46,6 +68,9 @@ async function detectSurge({ orders, area, category, sku, windowMinutes, referen
     referenceTime,
     weekendFactor,
   });
+
+  const history = { orders, category, sku, referenceTime };
+  const baseline = normalLevel(usual, history);
 
   if (sampleSize < MIN_BASELINE_SAMPLES || baseline === null || baseline === 0) {
     throw new AppError(
@@ -77,10 +102,11 @@ async function detectSurge({ orders, area, category, sku, windowMinutes, referen
       // Not significant on its own: is it the continuation of a sustained rise?
       const longWindow = resolvedWindow * SUSTAINED_WINDOWS;
       const long = calculateBaselineDemand({ orders, category, sku, windowMinutes: longWindow, referenceTime, weekendFactor });
-      if (long.baseline > 0) {
+      const longBaseline = normalLevel(long.baseline, history, SUSTAINED_WINDOWS);
+      if (longBaseline > 0) {
         const longCurrent = calculateCurrentDemand({ orders, category, sku, windowMinutes: longWindow, referenceTime });
-        sustainedZScore = calculateSurgeZScore(longCurrent, long.baseline, long.sampleSize);
-        if (calculateSurgePercentage(longCurrent, long.baseline) >= threshold && sustainedZScore >= minZScore) {
+        sustainedZScore = calculateSurgeZScore(longCurrent, longBaseline, long.sampleSize);
+        if (calculateSurgePercentage(longCurrent, longBaseline) >= threshold && sustainedZScore >= minZScore) {
           confirmedBy = "sustained";
         }
       }
@@ -110,8 +136,10 @@ async function detectSurge({ orders, area, category, sku, windowMinutes, referen
 
 module.exports = {
   detectSurge,
+  normalLevel,
   deriveSeverity,
   DEFAULT_MIN_Z_SCORE,
   SUSTAINED_WINDOWS,
+  QUIET_HOUR_BASELINE,
   STRATEGY_NAME,
 };

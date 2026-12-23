@@ -39,4 +39,13 @@ async function claimStatusTransition(id, status, appliedStatuses) {
   );
 }
 
-module.exports = { create, findByAlertId, findAll, findById, updateStatus, claimStatusTransition };
+/** Closes the undecided suggestion of a surge that is over. */
+async function expireForAlert(alertId) {
+  return Recommendation.updateMany({ alertId, status: "suggested" }, { $set: { status: "expired" } });
+}
+
+async function setMovedUnits(id, movedUnits) {
+  return Recommendation.findByIdAndUpdate(id, { $set: { "metadata.movedUnits": movedUnits } }, { returnDocument: "after" });
+}
+
+module.exports = { expireForAlert, setMovedUnits, create, findByAlertId, findAll, findById, updateStatus, claimStatusTransition };

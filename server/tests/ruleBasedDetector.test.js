@@ -104,3 +104,30 @@ test("a weekend factor stops normal weekend demand from looking like a surge", a
   assert.equal(adjusted.baselineDemand, 50);
   assert.equal(adjusted.surgeDetected, false);
 });
+
+// Sells in the afternoon but never in the hour being checked.
+function quietHour(now) {
+  const afternoons = [1, 2, 3, 4, 5].map((d) => ({
+    placedAt: new Date(REF.getTime() - d * 24 * HOUR - 6 * HOUR),
+    items: [{ category: "snacks", qty: 20 }],
+  }));
+  return [...afternoons, { placedAt: new Date(REF.getTime() - 30 * 60 * 1000), items: [{ category: "snacks", qty: now }] }];
+}
+
+test("a rush in an hour that is normally empty is a surge", async () => {
+  const r = await run(quietHour(12));
+  assert.equal(r.surgeDetected, true);
+  assert.equal(r.baselineDemand, 2);
+});
+
+test("one small basket in an hour that is normally empty is not a surge", async () => {
+  assert.equal((await run(quietHour(4))).surgeDetected, false);
+});
+
+test("an hour that usually sells one unit is judged like an empty one", async () => {
+  const orders = quietHour(5);
+  for (let d = 1; d <= 5; d++) orders.push({ placedAt: new Date(REF.getTime() - d * 24 * HOUR - 30 * 60 * 1000), items: [{ category: "snacks", qty: 1 }] });
+  const r = await run(orders);
+  assert.equal(r.baselineDemand, 2); // not 1, which would read as +400%
+  assert.equal(r.surgeDetected, false);
+});

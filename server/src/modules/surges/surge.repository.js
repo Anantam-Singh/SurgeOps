@@ -34,4 +34,9 @@ async function resolveOpenAlert(areaId, category, sku) {
   );
 }
 
-module.exports = { create, findById, findOpenAlert, findAll, resolveOpenAlert };
+/** Keeps an open alert's numbers current while the surge goes on. */
+async function updateOpenAlert(id, fields) {
+  return SurgeAlert.updateOne({ _id: id, status: "open" }, { $set: fields });
+}
+
+module.exports = { updateOpenAlert, create, findById, findOpenAlert, findAll, resolveOpenAlert };

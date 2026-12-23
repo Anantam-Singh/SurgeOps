@@ -58,6 +58,8 @@ const areaSchema = new mongoose.Schema(
     // areas/orders/surges/recommendations/analytics modules is scoped to this,
     // so one account's dark-store network is never visible to another's.
     ownerId: { type: String, required: true, index: true },
+    // Set when this store comes from the Inventory app, which then owns its stock.
+    inventoryStoreId: { type: String },
     name: { type: String, required: true, trim: true },
     city: { type: String, required: true, index: true },
     geo: { type: geoPointSchema, required: true },
@@ -76,5 +78,9 @@ const areaSchema = new mongoose.Schema(
 
 // 2dsphere index for $near queries on geo — required by §2.4
 areaSchema.index({ geo: "2dsphere" });
+areaSchema.index(
+  { ownerId: 1, inventoryStoreId: 1 },
+  { unique: true, partialFilterExpression: { inventoryStoreId: { $type: "string" } } }
+);
 
 module.exports = mongoose.model("Area", areaSchema);

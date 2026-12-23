@@ -1,6 +1,6 @@
 /**
  * demandForecastModel.js
- * A real, trained ML model (gradient boosting + Poisson GLM ensemble, see
+ * A real, trained ML model (two gradient boosting models, averaged, see
  * demandEnsemble.js) that predicts near-future demand for an area/category
  * from historical order data. Used by
  * modules/recommendations/recommendation.service.js to make transfer quantities
@@ -11,7 +11,7 @@
 
 const path = require("path");
 const { Worker } = require("worker_threads");
-const { fitEnsemble, loadEnsemble, predictParts, confidenceFor } = require("./demandEnsemble");
+const { fitEnsemble, loadEnsemble, predictDemand, confidenceFor } = require("./demandEnsemble");
 
 const areaRepository = require("../../modules/areas/area.repository");
 const orderRepository = require("../../modules/orders/order.repository");
@@ -27,6 +27,7 @@ const {
   FEATURE_NAMES,
   SAME_HOUR_HISTORY_DAYS,
   LEVEL_DAYS,
+  WEEKDAY_DAYS,
   LEVEL_TRIM_Z,
 } = require("./features");
 const { computeWeekendFactors, isWeekend, WEEKEND_PROFILE_DAYS } = require("../velocity");
@@ -53,7 +54,20 @@ const { computeWeekendFactors, isWeekend, WEEKEND_PROFILE_DAYS } = require("../v
 // v9: the calm-hour blend is chosen on each run's last 48 hours (demandEnsemble.js).
 // v10: surge hours are taken out of the shared hourly pattern (computeHourShares),
 // and the hour three back vs its normal is a new input (features.js).
-const MODEL_VERSION = "gbm_glm_v10";
+// v11: chosen on real supermarket baskets (eval/research/r7). The two boosters
+// averaged at all hours, without the GLM and the per-run blend, plus two weekday
+// inputs (features.js).
+// v12: averaged with the same pair taught on other shops (eval/research/r9).
+const MODEL_VERSION = "gbm_pair_v12";
+// A rush: this many separate shoppers in the last hour and this many times its
+// normal. Half of what it sold above normal is then expected again. The trees
+// can't say so: they learn multiples, and in a quiet hour normal is near zero.
+// In quick-delivery stores 60% or more of such jumps carried over; the shopper
+// count keeps one big basket from looking like one (eval/research/r9/jumps.py,
+// floor.py, shoppers.py).
+const RUSH_SHOPPERS = 10;
+const RUSH_TIMES = 4;
+const RUSH_STAYS = 0.5;
 const WINDOW_MINUTES = 60;
 // Learning curves: error kept falling up to ~14 days of history and was flat
 // beyond. Recent days still count more (RECENCY_HALF_LIFE_DAYS).
@@ -67,13 +81,15 @@ const HOUR_SHARE_DAYS = TRAIN_LOOKBACK_DAYS + SAME_HOUR_HISTORY_DAYS;
 // Median of a chi-square variable with 1 degree of freedom: where
 // (count - expected)^2 / expected sits for Poisson counts (shareLumpiness).
 const CHI2_1_MEDIAN = 0.455;
+// Units added to both sides of weekdayVsUsual, so a few sales can't make a big ratio.
+const WEEKDAY_SMOOTHING = 5;
 // Hourly buckets a feature vector reads before its own window: the longer of
-// the same-hour history and the level history.
+// the same-hour, level and weekday histories (the last looks 2 hours either side).
 const HISTORY_BUCKETS =
-  Math.max(SAME_HOUR_HISTORY_DAYS, LEVEL_DAYS) * Math.round((24 * 60) / WINDOW_MINUTES);
-// Order history a live forecast needs: every bucket it reads, plus spare
-// hours so the oldest bucket is complete.
-const LIVE_HISTORY_MS = (HISTORY_BUCKETS + 3) * WINDOW_MINUTES * 60 * 1000;
+  Math.max(SAME_HOUR_HISTORY_DAYS, LEVEL_DAYS, WEEKDAY_DAYS) * Math.round((24 * 60) / WINDOW_MINUTES) + 2;
+// Order history a live forecast needs: every bucket it reads, plus a spare day,
+// so that quiet hours at the start aren't taken for a store that hadn't opened yet.
+const LIVE_HISTORY_MS = HISTORY_BUCKETS * WINDOW_MINUTES * 60 * 1000 + 24 * 60 * 60 * 1000;
 // Safety cap only: the boosting fit is ~0.5 ms per row (in a worker thread), and
 // every extra row measurably helped, unlike the old forest's 700-row cap.
 const MAX_TRAINING_ROWS = 20000;
@@ -122,13 +138,26 @@ function festivalForWindow(festivals, category, end) {
  * Forecasts for feature vectors from a trained ensemble (loadEnsemble): the
  * blended forecast, rounded and never negative, and its confidence, the
  * chance the actual lands within ±20% / ±2 units. Used by live predictions and
- * the offline evaluation alike.
+ * the offline evaluation alike. `shoppers[i]`: orders with this category in the
+ * hour before row i.
  */
-function forecastWithModel(model, featureRows) {
-  return predictParts(model, featureRows).map(({ mean }) => ({
-    predictedDemand: Math.max(0, Math.round(mean)),
-    confidence: confidenceFor(mean, model.dispersion),
-  }));
+function forecastWithModel(model, featureRows, shoppers = []) {
+  return predictDemand(model, featureRows)
+    .map((mean, i) => Math.max(mean, rushFloor(featureRows[i], shoppers[i])))
+    .map((mean) => ({
+      predictedDemand: Math.max(0, Math.round(mean)),
+      confidence: confidenceFor(mean, model.dispersion),
+    }));
+}
+
+/** The least to expect right after a rush (RUSH_* above); 0 if there wasn't one. */
+function rushFloor(features, shoppers = 0) {
+  if (shoppers < RUSH_SHOPPERS) return 0;
+  const of = (name) => features[FEATURE_NAMES.indexOf(name)];
+  const sold = of("recentVelocity");
+  const usual = (sold + 1) / of("recentVsProfile") - 1; // what was normal for that hour
+  if (sold < RUSH_TIMES * usual) return 0;
+  return of("profileDemand") + RUSH_STAYS * (sold - usual);
 }
 
 /**
@@ -149,7 +178,7 @@ function fitRows(rows, now) {
   const { modelJSON, featureImportances } = fitEnsemble(
     rows.map((r) => r.features),
     rows.map((r) => r.label),
-    { weights: recencyWeights(rows, now), times: rows.map((r) => r.windowEnd.getTime()) }
+    { weights: recencyWeights(rows, now) }
   );
   return { model: loadEnsemble(modelJSON), featureImportances };
 }
@@ -158,7 +187,7 @@ function fitRows(rows, now) {
 // loop / incoming requests. Resolves with the serialized model and its feature
 // importances; rejects on worker error so the caller keeps the previous model
 // rather than a half-built one.
-function trainInWorker(X, y, weights, times) {
+function trainInWorker(X, y, weights) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(path.join(__dirname, "trainingWorker.js"));
     let settled = false;
@@ -176,7 +205,7 @@ function trainInWorker(X, y, weights, times) {
     worker.once("exit", (code) => {
       if (code !== 0) done(reject, new Error(`Training worker exited with code ${code}`));
     });
-    worker.postMessage({ X, y, weights, times });
+    worker.postMessage({ X, y, weights });
   });
 }
 
@@ -221,6 +250,7 @@ function bucketOrders(orders, now, maxBucket) {
   const windowMs = WINDOW_MINUTES * 60 * 1000;
   const qty = new Map(); // bucket -> Map(category -> units)
   const orderCount = new Map(); // bucket -> orders
+  const shoppers = new Map(); // bucket -> Map(category -> orders with that category)
   const weather = new Map(); // bucket -> { condition: orders }
   let firstOrderAt = Infinity; // history before this is unknown, not zero demand
   for (const order of orders) {
@@ -237,6 +267,9 @@ function bucketOrders(orders, now, maxBucket) {
     for (const item of order.items) {
       byCategory.set(item.category, (byCategory.get(item.category) || 0) + item.qty);
     }
+    if (!shoppers.has(b)) shoppers.set(b, new Map());
+    const counts = shoppers.get(b);
+    for (const category of new Set(order.items.map((item) => item.category))) counts.set(category, (counts.get(category) || 0) + 1);
     const condition = order.metadata?.weatherAtOrder?.condition;
     if (condition) {
       let counts = weather.get(b);
@@ -244,7 +277,7 @@ function bucketOrders(orders, now, maxBucket) {
       counts[condition] = (counts[condition] || 0) + 1;
     }
   }
-  return { qty, orderCount, weather, firstOrderAt };
+  return { qty, orderCount, shoppers, weather, firstOrderAt };
 }
 
 function weatherMultiplierForBucket(buckets, b, category) {
@@ -503,7 +536,28 @@ function featuresForBucket({ b, buckets, now, area, category, festivals, weekend
     return p === null ? null : p * festivalAt(k);
   };
 
+  // v11. This weekday at this time of day: units an hour a week ago, and the
+  // same weekday over two weeks against all days. Several hours together,
+  // because a single hour a week ago is mostly noise.
+  const around = (day, hoursEachSide) => {
+    let sum = 0;
+    for (let i = -hoursEachSide; i <= hoursEachSide; i++) {
+      const k = b + day * bucketsPerDay + i;
+      if (!known(k)) return null;
+      sum += unitsIn(k) / festivalAt(k);
+    }
+    return sum;
+  };
+  const lastWeek = around(7, 1);
+  const days = [];
+  for (let d = 1; d <= WEEKDAY_DAYS; d++) days.push(around(d, 2));
+  const mean = (v) => v.reduce((sum, x) => sum + x, 0) / v.length;
+  const sameWeekday = days.filter((v, i) => v !== null && (i + 1) % 7 === 0);
+  const anyDay = days.filter((v) => v !== null);
+
   return buildFeatureVector({
+    sameHourLastWeek: lastWeek === null ? profileDemand : lastWeek / 3,
+    weekdayVsUsual: sameWeekday.length ? (mean(sameWeekday) + WEEKDAY_SMOOTHING) / (mean(anyDay) + WEEKDAY_SMOOTHING) : 1,
     referenceTime: end,
     area,
     categoryIndex: getCategoryIndex(category),
@@ -577,7 +631,8 @@ async function buildTrainingRows({
         // areaId/category/windowEnd are bookkeeping for evaluation (time-based
         // splits, baselines); training only ever reads features + label.
         const windowEnd = new Date(now - (b - 1) * windowMs);
-        rows.push({ features, label, areaId: area._id.toString(), category, windowEnd });
+        const shoppers = buckets.shoppers.get(b + 1)?.get(category) ?? 0;
+        rows.push({ features, label, areaId: area._id.toString(), category, windowEnd, shoppers });
       }
     }
   }
@@ -592,7 +647,7 @@ async function trainFromDatabase() {
   // Labelled days plus the same-hour history they look back on (and one window
   // for the oldest row's recentVelocity), or the weekend-profile history if longer.
   const historyDays = Math.max(
-    TRAIN_LOOKBACK_DAYS + Math.max(SAME_HOUR_HISTORY_DAYS, LEVEL_DAYS),
+    TRAIN_LOOKBACK_DAYS + Math.max(SAME_HOUR_HISTORY_DAYS, LEVEL_DAYS, WEEKDAY_DAYS),
     HOUR_SHARE_DAYS,
     WEEKEND_PROFILE_DAYS + 1
   );
@@ -625,7 +680,7 @@ async function trainFromDatabase() {
   const y = rows.map((r) => r.label);
 
   // Fit off the main thread; load the serialized result back here for serving.
-  const { modelJSON, featureImportances } = await trainInWorker(X, y, recencyWeights(rows, now), rows.map((r) => r.windowEnd.getTime()));
+  const { modelJSON, featureImportances } = await trainInWorker(X, y, recencyWeights(rows, now));
 
   state.model = loadEnsemble(modelJSON);
   state.hourShares = hourShares;
@@ -675,7 +730,12 @@ async function predictForAreaCategory({ area, category, orders, referenceTime = 
   const storedFactor = state.weekendFactorsByArea?.[area._id.toString()]?.[category];
   const features = buildLiveFeatures({ area, category, orders, festivals, referenceTime, weekendFactor: storedFactor ?? weekendFactor });
 
-  const [{ predictedDemand, confidence }] = forecastWithModel(state.model, [features]);
+  const hourAgo = referenceTime.getTime() - WINDOW_MINUTES * 60 * 1000;
+  const shoppers = orders.filter((o) => {
+    const placedAt = new Date(o.placedAt).getTime();
+    return placedAt >= hourAgo && placedAt < referenceTime.getTime() && o.items.some((item) => item.category === category);
+  }).length;
+  const [{ predictedDemand, confidence }] = forecastWithModel(state.model, [features], [shoppers]);
 
   return {
     predictedDemand,

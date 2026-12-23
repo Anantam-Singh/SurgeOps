@@ -1,47 +1,40 @@
 /**
  * demandEnsemble.js
- * The demand forecaster (v5; v8 below): two different models trained on the same rows,
- * with their forecasts blended (v5–v8: 50/50; v9: a blend each run chooses).
+ * The demand forecaster (v12): two gradient boosting models (gbm.js) trained on
+ * the same rows, forecasts averaged, and then averaged with the same pair taught
+ * on other shops (sharedModels.js).
  *
- *  - Gradient boosting (gbm.js): hundreds of small trees, each correcting the
- *    previous ones. Captures the non-linear effects, such as how a surge in
- *    the last hour carries into the next and the hour-of-day shape. Normally
- *    the absolute-loss version, which forecasts the median: what the accuracy
- *    metric rewards. While a surge is under way (last hour >= 1.5x normal, the
- *    app's surge rule) the next hour is right-skewed, since the surge may go
- *    on, and the median under-forecasts it; there a Poisson-loss version,
- *    which forecasts the mean, takes over.
- *  - Poisson GLM (poissonGlm.js): a log-linear model of the same inputs.
- *    Steady, hard to over-fit and multiplicative like demand itself.
+ *  - The median booster (absolute loss) forecasts the middle outcome. It has the
+ *    lowest error in ordinary hours but falls short when a shop is busy, because
+ *    demand can jump far higher than it can drop.
+ *  - The mean booster (Poisson loss) forecasts the average outcome, so those
+ *    jumps pull it up. It is the better one in busy hours.
  *
- * v8: both boosters learn demand as a multiple of the store's normal level for
- * the hour (units ÷ profileDemand, each row weighted by that level, which keeps
- * the absolute-error objective in units), then multiply back. A surge of 3x
- * normal looks the same at a store selling 2 units an hour as at one selling
- * 30, so every store's history teaches the trees about every other's; on raw
- * units the small trees had to rebuild "level × multiple" store by store.
+ * Both learn demand as a multiple of the store's normal level for the hour
+ * (units ÷ profileDemand, each row weighted by that level, which keeps the error
+ * in units), then multiply back. A surge of 3x normal looks the same at a store
+ * selling 2 units an hour as at one selling 30, so every store's history teaches
+ * the trees about every other's.
  *
- * v9: the calm-hour blend is no longer fixed at 50/50. Each training run
- * holds out its last 48 hours, fits the models on the rest and picks the mix of
- * median booster, GLM and the plain normal level (profileDemand) that forecast
- * those hours best. Where demand is as regular as its normal level the mix
- * leans on that level and the learners stop adding noise; where it isn't (your
- * orders) it keeps the learners. Surge hours still go to the surge booster.
+ * The shared pair steadies what two weeks of one network can teach: it cut the
+ * error ~1% on stores in cities it had never seen, and ~0.3% on US baskets
+ * (eval/research/r9).
  *
- * Their errors differ, so the blend beats either alone. Benchmarks and
- * reasoning: docs/ML_Model_Decision_Log.pdf, reproducible with eval/research/.
+ * v11 was chosen on real supermarket baskets out of 28 models (eval/research/r7).
+ * Until v10 the calm hours also used a Poisson GLM and a blend picked on each
+ * run's last 48 hours; on real sales the plain average did better without them.
+ * Earlier decisions: docs/ML_Model_Decision_Log.pdf.
  */
 
 const { HistGradientBoosting } = require("./gbm");
-const { PoissonGLM } = require("./poissonGlm");
 const { FEATURE_NAMES } = require("./features");
+const shared = require("./sharedModels");
 
 const I = Object.fromEntries(FEATURE_NAMES.map((name, i) => [name, i]));
 
-// Chosen from train/test error curves on the practice seeds: 400 small trees
-// at a slow learning rate. Bigger trees or more of them only fit noise
-// (training error keeps falling while test error rises).
-const GBM_OPTIONS = {
+// Chosen from train/test error curves: many small trees at a slow learning
+// rate. Bigger trees or more of them only fit noise.
+const MEDIAN_OPTIONS = {
   loss: "absolute",
   learningRate: 0.03,
   maxIter: 400,
@@ -50,29 +43,14 @@ const GBM_OPTIONS = {
   l2: 1,
   maxBins: 64,
 };
-// The mean-forecasting booster used during surges: same trees, Poisson loss,
-// fewer rounds (its error curve bottomed out at ~150).
-const SURGE_GBM_OPTIONS = { ...GBM_OPTIONS, loss: "poisson", maxIter: 150 };
-// Last hour ÷ normal at which the surge booster takes over: the app's surge
-// rule (+50%). Cut surge-hour under-forecasting ~15% for ~0.6% more overall
-// error on the practice seeds.
-const SURGE_SWITCH = 1.5;
-const GLM_OPTIONS = { alpha: 1e-4 };
-// Calm-hour shares when a run has too little history to choose its own (v9),
-// and the blend of every model before v9. In v5, 60/40 and 70/30 had ~0.3%
-// lower overall error, but 50/50 forecast surge hours better.
-const WEIGHTS = { gbm: 0.5, glm: 0.5, profile: 0 };
-// v9: the calm-hour blend is chosen on the last 48 hours of each training run
-// (24 h was noisier, 72 h no better on the practice seeds), in steps of 0.1,
-// falling back to WEIGHTS when there is too little history to judge by.
-const VALIDATION_HOURS = 48;
-const BLEND_STEP = 0.1;
-const MIN_VALIDATION_ROWS = 100;
-const MIN_FIT_ROWS = 300;
-// v6: share of the surge booster while surging (the GLM gets the rest). On the
-// practice seeds going from 0.5 to 1 cut surge-hour error ~3% and surge
-// under-forecasting ~5%, and lifted overall accuracy 0.15 points.
-const SURGE_BOOST_WEIGHT = 1;
+// Fewer rounds: the Poisson loss's error curve bottomed out at ~150.
+const MEAN_OPTIONS = { ...MEDIAN_OPTIONS, loss: "poisson", maxIter: 150 };
+// The median booster's share. On real baskets 0.5 had the lowest overall error,
+// and moving either way traded ordinary hours against busy ones.
+const MEDIAN_SHARE = 0.5;
+// The share of the pair taught on other shops. Any share from 0.2 to 0.6 beat
+// none in every season but one (eval/research/r9/hourly.py).
+const SHARED_SHARE = 0.5;
 // Rows used to measure which inputs matter (permutation importance).
 const IMPORTANCE_ROWS = 1000;
 // "Hit" band the confidence refers to: within ±20% or ±2 units of the forecast,
@@ -80,75 +58,30 @@ const IMPORTANCE_ROWS = 1000;
 const HIT_ABS = 2;
 const HIT_REL = 0.2;
 
-const safeLog = (v) => Math.log(Math.max(v, 1e-6));
-
-// v8: the boosters' target is units ÷ this hour's normal level, floored so a
+// The boosters' target is units ÷ this hour's normal level, floored so a
 // near-empty hour can't blow the multiple up.
 const RATIO_FLOOR = 0.25;
 const ratioBase = (f) => Math.max(f[I.profileDemand], RATIO_FLOOR);
 
-/**
- * The GLM's inputs: logs of the demand-like features, so effects multiply,
- * plus a smooth hour-of-day curve and one flag per category.
- */
-function glmRow(f) {
-  const hour = (2 * Math.PI * f[I.hourOfDay]) / 24;
-  const cat = f[I.categoryIndex];
-  return [
-    safeLog(f[I.profileDemand] + 0.5),
-    safeLog(f[I.recentVsProfile]),
-    Math.log1p(Math.max(0, f[I.recentVelocity])),
-    Math.log1p(Math.max(0, f[I.sameHourMedian])),
-    safeLog(f[I.festivalMultiplier]),
-    safeLog(f[I.weatherMultiplier]),
-    f[I.isWeekend],
-    Math.sin(hour),
-    Math.cos(hour),
-    cat === 0 ? 1 : 0,
-    cat === 1 ? 1 : 0,
-    cat === 2 ? 1 : 0,
-    safeLog(f[I.priorVsProfile]),
-    Math.log1p(Math.max(0, f[I.priorVelocity])),
-  ];
-}
-
 function loadEnsemble(json) {
   return {
-    gbm: HistGradientBoosting.load(json.gbm),
-    surgeGbm: json.surgeGbm ? HistGradientBoosting.load(json.surgeGbm) : null,
-    surgeSwitch: json.surgeSwitch ?? SURGE_SWITCH,
-    glm: PoissonGLM.load(json.glm),
-    weights: json.weights || WEIGHTS,
-    // Models saved before v6 blended surge hours like any other.
-    surgeBoostWeight: json.surgeBoostWeight ?? (json.weights || WEIGHTS).gbm,
+    median: HistGradientBoosting.load(json.median),
+    mean: HistGradientBoosting.load(json.mean),
     dispersion: json.dispersion ?? 0,
-    // Models saved before v8 forecast units directly.
-    target: json.target ?? "units",
   };
 }
 
-/** Both models' forecasts and their weighted average, per feature row. */
-function predictParts(model, featureRows) {
+/** Units forecast for each feature row. */
+function predictDemand(model, featureRows) {
   if (!featureRows.length) return [];
-  let median = model.gbm.predict(featureRows);
-  let mean = model.surgeGbm ? model.surgeGbm.predict(featureRows) : median;
-  if (model.target === "ratio") {
-    median = median.map((v, i) => v * ratioBase(featureRows[i]));
-    mean = mean === median ? median : mean.map((v, i) => v * ratioBase(featureRows[i]));
-  }
-  const glm = model.glm.predict(featureRows.map(glmRow));
-  const w = model.weights || WEIGHTS;
-  const surgeWeight = model.surgeBoostWeight ?? w.gbm;
-  return featureRows.map((f, i) => {
-    const surging = f[I.recentVsProfile] >= model.surgeSwitch;
-    const a = Math.max(0, surging ? mean[i] : median[i]);
-    const b = Math.max(0, glm[i]);
-    if (surging) return { gbm: a, glm: b, mean: surgeWeight * a + (1 - surgeWeight) * b };
-    // Calm hours: median booster, GLM and (v9) the plain normal level.
-    const wp = w.profile ?? 0;
-    const normal = Math.max(0, f[I.profileDemand]);
-    return { gbm: a, glm: b, mean: w.gbm * a + (1 - w.gbm - wp) * b + wp * normal };
-  });
+  const multiples = ({ median, mean }) => {
+    const middle = median.predict(featureRows);
+    const average = mean.predict(featureRows);
+    return middle.map((v, i) => Math.max(0, MEDIAN_SHARE * v + (1 - MEDIAN_SHARE) * average[i]));
+  };
+  const own = multiples(model);
+  const others = multiples(shared.hourly);
+  return featureRows.map((f, i) => ((1 - SHARED_SHARE) * own[i] + SHARED_SHARE * others[i]) * ratioBase(f));
 }
 
 /**
@@ -206,8 +139,8 @@ function permutationImportance(model, X, y) {
   const rows = X.filter((_, i) => i % step === 0).slice(0, IMPORTANCE_ROWS);
   const labels = y.filter((_, i) => i % step === 0).slice(0, IMPORTANCE_ROWS);
   const mae = (feats) => {
-    const p = predictParts(model, feats);
-    return p.reduce((s, r, i) => s + Math.abs(r.mean - labels[i]), 0) / p.length;
+    const p = predictDemand(model, feats);
+    return p.reduce((s, v, i) => s + Math.abs(v - labels[i]), 0) / p.length;
   };
   const base = mae(rows);
   const raw = FEATURE_NAMES.map((_, f) => {
@@ -252,94 +185,30 @@ function calibrateDispersion(predicted, y, weights, maxRows = 2000) {
   return (lo + hi) / 2;
 }
 
-/** The median booster on multiples of normal and the GLM on units, for the rows given. */
-function fitCalmModels(X, y, weights, gbmOptions, glmOptions) {
-  const base = X.map(ratioBase);
-  const gbm = new HistGradientBoosting(gbmOptions).fit(X, y.map((v, i) => v / base[i]), { weights: base.map((b, i) => b * (weights ? weights[i] : 1)) });
-  const glm = new PoissonGLM(glmOptions).fit(X.map(glmRow), y, { weights });
-  return { gbm, glm };
-}
-
 /**
- * v9: the calm-hour blend that forecast the last VALIDATION_HOURS of training
- * best, with the models fitted on the hours before. `times`: each row's window
- * end (ms). Returns { gbm, glm, profile } shares summing to 1, or `fallback`
- * when either part would be too small to judge by.
+ * Trains both boosters. `weights` lets recent rows count more. Returns a
+ * plain-JSON model plus feature importances.
  */
-function chooseCalmBlend(X, y, { weights, times, gbmOptions = GBM_OPTIONS, glmOptions = GLM_OPTIONS, fallback = WEIGHTS } = {}) {
-  if (!times || times.length !== X.length) return { ...fallback, chosenOn: 0 };
-  const cut = times.reduce((m, t) => Math.max(m, t), -Infinity) - VALIDATION_HOURS * 3600 * 1000;
-  const fit = [], val = [];
-  times.forEach((t, i) => (t <= cut ? fit : val).push(i));
-  const calm = val.filter((i) => X[i][I.recentVsProfile] < SURGE_SWITCH);
-  if (fit.length < MIN_FIT_ROWS || calm.length < MIN_VALIDATION_ROWS) return { ...fallback, chosenOn: 0 };
-  // Recency weights re-based on the newest fitted row, as a run ending there would have them.
-  const wMax = weights ? fit.reduce((m, i) => Math.max(m, weights[i]), 0) || 1 : 1;
-  const { gbm, glm } = fitCalmModels(fit.map((i) => X[i]), fit.map((i) => y[i]), weights ? fit.map((i) => weights[i] / wMax) : null, gbmOptions, glmOptions);
-  const rows = calm.map((i) => X[i]);
-  const med = gbm.predict(rows).map((v, k) => Math.max(0, v * ratioBase(rows[k])));
-  const lin = glm.predict(rows.map(glmRow)).map((v) => Math.max(0, v));
-  const normal = rows.map((f) => Math.max(0, f[I.profileDemand]));
-  const steps = Math.round(1 / BLEND_STEP);
-  let best = Infinity, choice = fallback;
-  for (let a = 0; a <= steps; a++) {
-    for (let c = 0; c <= steps - a; c++) {
-      const wg = a / steps, wp = c / steps;
-      let err = 0;
-      for (let k = 0; k < rows.length; k++) err += Math.abs(Math.round(wg * med[k] + (1 - wg - wp) * lin[k] + wp * normal[k]) - y[calm[k]]);
-      if (err < best - 1e-9) { best = err; choice = { gbm: wg, glm: (steps - a - c) / steps, profile: wp }; }
-    }
-  }
-  return { ...choice, chosenOn: calm.length };
-}
-
-/**
- * Trains both models. `weights` lets recent rows count more; `times` (each
- * row's window end, ms) lets v9 choose the calm-hour blend on the latest hours.
- * Returns a plain-JSON model plus feature importances.
- */
-function fitEnsemble(X, y, { weights, times, gbmOptions = GBM_OPTIONS, glmOptions = GLM_OPTIONS, blend } = {}) {
-  const chosen = blend ? { ...blend, chosenOn: 0 } : chooseCalmBlend(X, y, { weights, times, gbmOptions, glmOptions });
-  const { chosenOn, ...calmBlend } = chosen;
-  // Boosters: the multiple of normal, rows weighted by their normal level.
+function fitEnsemble(X, y, { weights } = {}) {
   const base = X.map(ratioBase);
   const ratio = y.map((v, i) => v / base[i]);
   const ratioWeights = base.map((b, i) => b * (weights ? weights[i] : 1));
-  const gbm = new HistGradientBoosting(gbmOptions).fit(X, ratio, { weights: ratioWeights });
-  const surgeGbm = new HistGradientBoosting({ ...gbmOptions, ...SURGE_GBM_OPTIONS }).fit(X, ratio, { weights: ratioWeights });
-  const glm = new PoissonGLM(glmOptions).fit(X.map(glmRow), y, { weights });
-  const json = {
-    gbm: gbm.toJSON(),
-    surgeGbm: surgeGbm.toJSON(),
-    surgeSwitch: SURGE_SWITCH,
-    surgeBoostWeight: SURGE_BOOST_WEIGHT,
-    glm: glm.toJSON(),
-    weights: calmBlend,
-    blendChosenOn: chosenOn, // calm validation rows behind the blend (0: default used)
-    target: "ratio",
-  };
+  const fit = (options) => new HistGradientBoosting(options).fit(X, ratio, { weights: ratioWeights }).toJSON();
+  const json = { median: fit(MEDIAN_OPTIONS), mean: fit(MEAN_OPTIONS) };
   const loaded = loadEnsemble(json);
-  json.dispersion = calibrateDispersion(predictParts(loaded, X).map((p) => p.mean), y, weights);
-  const featureImportances = permutationImportance(loaded, X, y);
-  return { modelJSON: json, featureImportances };
+  json.dispersion = calibrateDispersion(predictDemand(loaded, X), y, weights);
+  return { modelJSON: json, featureImportances: permutationImportance(loaded, X, y) };
 }
 
 module.exports = {
   fitEnsemble,
   loadEnsemble,
-  predictParts,
+  predictDemand,
   permutationImportance,
   hitProbability,
   confidenceFor,
   calibrateDispersion,
-  chooseCalmBlend,
-  glmRow,
-  GBM_OPTIONS,
-  SURGE_GBM_OPTIONS,
-  SURGE_SWITCH,
-  SURGE_BOOST_WEIGHT,
-  GLM_OPTIONS,
-  WEIGHTS,
+  MEDIAN_OPTIONS,
+  MEAN_OPTIONS,
   RATIO_FLOOR,
-  VALIDATION_HOURS,
 };

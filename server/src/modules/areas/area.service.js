@@ -33,6 +33,7 @@ async function createArea(payload, ownerId) {
 
   return areaRepository.create({
     ...payload,
+    inventoryStoreId: undefined, // only the Inventory sync may link a store
     ownerId,
     geo: { type: "Point", coordinates: geo.coordinates },
   });
@@ -68,10 +69,23 @@ async function listAreas(query, ownerId) {
   return areaRepository.findAll(filters);
 }
 
+const INVENTORY_OWNED_FIELDS = ["name", "city", "geo", "capacity", "categoryStock"];
+
+function assertNotFromInventory(updates) {
+  const blocked = Object.keys(updates).filter((key) => INVENTORY_OWNED_FIELDS.includes(key.split(".")[0]));
+  if (blocked.length === 0) return;
+  throw new AppError("MANAGED_BY_INVENTORY", "This store's details and stock are managed in the Inventory app.", 409);
+}
+
 async function updateArea(id, updates, ownerId) {
   // Confirms ownership before allowing any change — findByIdAndUpdate alone
   // would happily update another account's area if the id were guessed.
-  await getAreaById(id, ownerId);
+  const area = await getAreaById(id, ownerId);
+  if (area.inventoryStoreId) assertNotFromInventory(updates);
+  if (Object.keys(updates).some((key) => key.startsWith("$"))) {
+    throw new AppError("VALIDATION_ERROR", "Invalid field name", 400);
+  }
+  delete updates.inventoryStoreId; // only the Inventory sync may link a store
 
   // If geo is being updated, validate its shape before hitting the DB
   if (updates.geo) {
@@ -97,7 +111,8 @@ const STOCK_CATEGORY_RE = /^[A-Za-z0-9_-]+$/;
  */
 async function adjustStock(id, { category, deltaUnits }, ownerId) {
   // Ownership + existence check (throws NOT_FOUND if it isn't this account's).
-  await getAreaById(id, ownerId);
+  const area = await getAreaById(id, ownerId);
+  if (area.inventoryStoreId) assertNotFromInventory({ categoryStock: true });
 
   if (!category || typeof category !== "string" || !STOCK_CATEGORY_RE.test(category)) {
     throw new AppError("VALIDATION_ERROR", "category must be a valid category key", 400);

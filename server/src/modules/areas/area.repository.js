@@ -85,7 +85,31 @@ async function applyStockDelta(id, category, deltaUnits) {
   );
 }
 
+/** Stores that come from the Inventory app. */
+async function findLinked(ownerId) {
+  return Area.find({ ownerId, inventoryStoreId: { $type: "string" } });
+}
+
+/**
+ * Create or update the area behind an Inventory store. The first time, an area
+ * with the same name is adopted, which keeps its order history (and so its
+ * demand baseline). It may be unlinked, or linked to a store that is not in
+ * `currentStoreIds` any more because Inventory was reset.
+ */
+async function upsertLinkedStore(ownerId, inventoryStoreId, name, fields, currentStoreIds) {
+  const options = { returnDocument: "after", runValidators: true };
+  const linked = await Area.findOneAndUpdate({ ownerId, inventoryStoreId }, { $set: fields }, options);
+  if (linked) return linked;
+  return Area.findOneAndUpdate(
+    { ownerId, name, inventoryStoreId: { $nin: currentStoreIds } },
+    { $set: { ...fields, inventoryStoreId } },
+    { ...options, upsert: true, setDefaultsOnInsert: true }
+  );
+}
+
 module.exports = {
+  findLinked,
+  upsertLinkedStore,
   create,
   findById,
   findAll,

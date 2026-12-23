@@ -1,4 +1,5 @@
 const analyticsService = require("./analytics.service");
+const { getDailyForecast } = require("./dailyForecast.service");
 
 // req.userId comes from requireAuth (see analytics.route.js) — every call here is scoped to it.
 
@@ -28,4 +29,12 @@ async function velocityCurve(req, res, next) {
   }
 }
 
-module.exports = { areaDemand, velocityCurve };
+async function dailyForecast(req, res, next) {
+  try {
+    res.status(200).json({ success: true, data: await getDailyForecast({ ownerId: req.userId }), error: null });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { areaDemand, velocityCurve, dailyForecast };

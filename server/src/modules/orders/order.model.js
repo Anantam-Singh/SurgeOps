@@ -17,6 +17,7 @@ const orderItemSchema = new mongoose.Schema(
 const orderSchema = new mongoose.Schema(
   {
     areaId: { type: String, required: true, index: true }, // ref -> Areas
+    externalId: { type: String }, // the Inventory app's order id, if it came from there
     items: { type: [orderItemSchema], required: true },
     totalAmount: { type: Number, min: 0 },
     status: {
@@ -37,5 +38,7 @@ const orderSchema = new mongoose.Schema(
 
 // Compound index: most velocity queries filter by areaId + time window together
 orderSchema.index({ areaId: 1, placedAt: -1 });
+// The same external order can be delivered twice but must only be counted once.
+orderSchema.index({ externalId: 1 }, { unique: true, partialFilterExpression: { externalId: { $type: "string" } } });
 
 module.exports = mongoose.model("Order", orderSchema);

@@ -2,7 +2,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const { HistGradientBoosting, weightedMedian, binEdges, binOf } = require("../src/engine/ml/gbm");
-const { PoissonGLM } = require("../src/engine/ml/poissonGlm");
 
 // Small deterministic PRNG so every run sees the same data.
 function rng(seed) {
@@ -80,31 +79,6 @@ test("a saved boosting model predicts exactly like the original", () => {
   assert.deepEqual(copy.predict(X), m.predict(X));
 });
 
-test("Poisson GLM recovers a log-linear demand curve", () => {
-  const rand = rng(4);
-  const X = [], y = [];
-  for (let i = 0; i < 3000; i++) {
-    const x = 2 * rand();
-    X.push([x]);
-    y.push(poisson(rand, Math.exp(0.5 + 0.8 * x)));
-  }
-  const glm = new PoissonGLM().fit(X, y);
-  for (const x of [0.2, 1, 1.8]) {
-    const [p] = glm.predict([[x]]);
-    const truth = Math.exp(0.5 + 0.8 * x);
-    assert.ok(Math.abs(p - truth) / truth < 0.06, `x=${x}: ${p} vs ${truth}`);
-  }
-  const copy = PoissonGLM.load(JSON.parse(JSON.stringify(glm.toJSON())));
-  assert.deepEqual(copy.predict([[1]]), glm.predict([[1]]));
-});
-
-test("Poisson GLM forecasts are never negative and survive a constant column", () => {
-  const X = Array.from({ length: 50 }, (_, i) => [i % 5, 1]);
-  const y = X.map(([a]) => a);
-  const glm = new PoissonGLM().fit(X, y);
-  for (const p of glm.predict([[0, 1], [4, 1], [-50, 1]])) assert.ok(p >= 0 && Number.isFinite(p));
-});
-
 const ensemble = require("../src/engine/ml/demandEnsemble");
 const model = require("../src/engine/ml/demandForecastModel");
 const { FEATURE_NAMES } = require("../src/engine/ml/features");
@@ -148,8 +122,8 @@ test("the ensemble trains end to end and ranks the informative input first", () 
   }
   const { modelJSON, featureImportances } = ensemble.fitEnsemble(X, y);
   const m = ensemble.loadEnsemble(JSON.parse(JSON.stringify(modelJSON)));
-  const [low, high] = ensemble.predictParts(m, [X[0].map((v, j) => (j === iProfile ? 3 : v)), X[0].map((v, j) => (j === iProfile ? 18 : v))]);
-  assert.ok(low.mean < 6 && high.mean > 13, `${low.mean} / ${high.mean}`);
+  const [low, high] = ensemble.predictDemand(m, [X[0].map((v, j) => (j === iProfile ? 3 : v)), X[0].map((v, j) => (j === iProfile ? 18 : v))]);
+  assert.ok(low < 6 && high > 13, `${low} / ${high}`);
   const top = featureImportances.indexOf(Math.max(...featureImportances));
   assert.equal(FEATURE_NAMES[top], "profileDemand");
   const [f] = model.forecastWithModel(m, [X[0]]);
@@ -167,50 +141,21 @@ test("recency weights halve every half-life and never exceed 1", () => {
   assert.ok(Math.abs(w5 - 0.5) < 1e-9 && Math.abs(w10 - 0.25) < 1e-9);
 });
 
-test("the surge booster takes over once the last hour ran 1.5x above normal", () => {
-  const glmRow = ensemble.glmRow(FEATURE_NAMES.map(() => 1));
+test("the forecast averages both boosters, as multiples of the normal level", () => {
   const m = ensemble.loadEnsemble({
-    gbm: { options: { loss: "absolute" }, baseline: 5, trees: [], gains: [] }, // always 5
-    surgeGbm: { options: { loss: "poisson" }, baseline: Math.log(9), trees: [], gains: [] }, // always 9
-    glm: { options: {}, mean: glmRow.map(() => 0), sd: glmRow.map(() => 1), beta: [Math.log(7), ...glmRow.map(() => 0)] }, // always 7
-    weights: { gbm: 0.5, glm: 0.5 },
+    median: { options: { loss: "absolute" }, baseline: 1, trees: [], gains: [] }, // always 1x normal
+    mean: { options: { loss: "poisson" }, baseline: Math.log(2), trees: [], gains: [] }, // always 2x normal
   });
-  const ratio = FEATURE_NAMES.indexOf("recentVsProfile");
-  const row = (r) => FEATURE_NAMES.map((_, j) => (j === ratio ? r : 1));
-  // A model saved before v6 (no surgeBoostWeight) blends surge hours 50/50.
-  const [calm, surging] = ensemble.predictParts(m, [row(1.2), row(1.5)]);
-  assert.equal(calm.mean, 6); // (median booster 5 + GLM 7) / 2
-  assert.ok(Math.abs(surging.mean - 8) < 1e-9); // (mean booster 9 + GLM 7) / 2
-  // v6: while surging the surge booster carries the whole forecast.
-  const v6 = { ...m, surgeBoostWeight: ensemble.SURGE_BOOST_WEIGHT };
-  const [calm6, surging6] = ensemble.predictParts(v6, [row(1.2), row(1.5)]);
-  assert.equal(calm6.mean, 6);
-  assert.ok(Math.abs(surging6.mean - 9) < 1e-9);
-});
-
-test("v8 boosters forecast a multiple of normal; models saved before v8 forecast units", () => {
-  const glmRow = ensemble.glmRow(FEATURE_NAMES.map(() => 1));
-  const json = {
-    gbm: { options: { loss: "absolute" }, baseline: 1.2, trees: [], gains: [] }, // always 1.2
-    surgeGbm: { options: { loss: "poisson" }, baseline: Math.log(2), trees: [], gains: [] }, // always 2
-    glm: { options: {}, mean: glmRow.map(() => 0), sd: glmRow.map(() => 1), beta: [Math.log(7), ...glmRow.map(() => 0)] }, // always 7
-    weights: { gbm: 0.5, glm: 0.5 },
-    surgeBoostWeight: 1,
-  };
-  const ratio = FEATURE_NAMES.indexOf("recentVsProfile");
   const profile = FEATURE_NAMES.indexOf("profileDemand");
-  const row = (r, p) => FEATURE_NAMES.map((_, j) => (j === ratio ? r : j === profile ? p : 1));
-  const v8 = ensemble.loadEnsemble({ ...json, target: "ratio" });
-  const [calm, surging, empty] = ensemble.predictParts(v8, [row(1, 10), row(2, 10), row(1, 0)]);
-  assert.ok(Math.abs(calm.gbm - 12) < 1e-9 && Math.abs(calm.mean - 9.5) < 1e-9); // 1.2 x normal 10, blended with GLM 7
-  assert.ok(Math.abs(surging.mean - 20) < 1e-9); // surge booster: 2 x normal
-  assert.ok(Math.abs(empty.gbm - 1.2 * ensemble.RATIO_FLOOR) < 1e-9); // an empty hour is floored, not zeroed
-  const old = ensemble.loadEnsemble(json);
-  assert.equal(old.target, "units");
-  assert.ok(Math.abs(ensemble.predictParts(old, [row(1, 10)])[0].gbm - 1.2) < 1e-9);
+  const row = (p) => FEATURE_NAMES.map((_, j) => (j === profile ? p : 1));
+  const shared = require("../src/engine/ml/sharedModels").hourly;
+  const others = (f) => (shared.median.predict([f])[0] + shared.mean.predict([f])[0]) / 2;
+  const [ten, empty] = ensemble.predictDemand(m, [row(10), row(0)]);
+  assert.ok(Math.abs(ten - 10 * (1.5 + others(row(10))) / 2) < 1e-9); // half its own 1.5x, half the shared models'
+  assert.ok(Math.abs(empty - ensemble.RATIO_FLOOR * (1.5 + others(row(0))) / 2) < 1e-9); // an empty hour is floored, not zeroed
 });
 
-test("v8 boosters learn one multiple across store sizes", () => {
+test("the boosters learn one multiple across store sizes", () => {
   // Every store sells 1.5x its normal level whatever its size: in units the
   // trees would need a split per size; as a multiple it is one constant.
   const iProfile = FEATURE_NAMES.indexOf("profileDemand");
@@ -221,41 +166,17 @@ test("v8 boosters learn one multiple across store sizes", () => {
     X.push(f);
     y.push(1.5 * f[iProfile]);
   }
-  const { modelJSON } = ensemble.fitEnsemble(X, y);
-  assert.equal(modelJSON.target, "ratio");
-  const m = ensemble.loadEnsemble(modelJSON);
-  const [small, big] = ensemble.predictParts(m, [X[0], X[3]]);
-  assert.ok(Math.abs(small.gbm / 2 - 1.5) < 0.02 && Math.abs(big.gbm / 40 - 1.5) < 0.02, `${small.gbm} / ${big.gbm}`);
+  const { median, mean } = ensemble.loadEnsemble(ensemble.fitEnsemble(X, y).modelJSON);
+  for (const booster of [median, mean]) for (const v of booster.predict([X[0], X[3]])) assert.ok(Math.abs(v - 1.5) < 0.02, `${v}`);
 });
 
-test("v9 picks the calm-hour blend that forecast the last 48 hours best", () => {
-  // Demand ran at twice the normal level until the last 48 hours, then at the
-  // normal level: models fitted on the earlier hours forecast double, and only
-  // the plain normal level gets the held-out hours right.
-  const iProfile = FEATURE_NAMES.indexOf("profileDemand");
-  const iRatio = FEATURE_NAMES.indexOf("recentVsProfile");
-  const hour = 3600 * 1000;
-  const X = [], y = [], times = [];
-  for (let i = 0; i < 24 * 20; i++) {
-    for (let s = 0; s < 3; s++) { // three series: 3 x 48 = 144 rows in the last 48 hours
-      const f = FEATURE_NAMES.map((_, j) => ((i * 7 + j * 13 + s * 5) % 11) / 10 + 0.5); // unrelated wiggle in every input
-      f[iProfile] = 4 + s * 6 + (i % 24);
-      f[iRatio] = 1;
-      X.push(f);
-      y.push(i < 24 * 18 ? 2 * f[iProfile] : f[iProfile]);
-      times.push(i * hour);
-    }
-  }
-  const chosen = ensemble.chooseCalmBlend(X, y, { times });
-  assert.equal(chosen.chosenOn, 144);
-  assert.equal(chosen.profile, 1, JSON.stringify(chosen));
-  assert.ok(Math.abs(chosen.gbm + chosen.glm + chosen.profile - 1) < 1e-9);
-  // Too little history to judge by: the default 50/50.
-  const few = ensemble.chooseCalmBlend(X.slice(0, 300), y.slice(0, 300), { times: times.slice(0, 300) });
-  assert.deepEqual(few, { ...ensemble.WEIGHTS, chosenOn: 0 });
-  // The chosen shares end up in the model and its forecast.
-  const { modelJSON } = ensemble.fitEnsemble(X, y, { times });
-  assert.equal(modelJSON.weights.profile, chosen.profile);
-  const [p] = ensemble.predictParts(ensemble.loadEnsemble(modelJSON), [X[5]]);
-  assert.ok(Math.abs(p.mean - (chosen.gbm * p.gbm + chosen.glm * p.glm + chosen.profile * X[5][iProfile])) < 1e-9);
+test("a rush of many shoppers is expected to go on, one big basket isn't", () => {
+  const flat = { options: { loss: "absolute" }, baseline: 1, trees: [], gains: [] };
+  const m = ensemble.loadEnsemble({ median: flat, mean: { ...flat, options: { loss: "poisson" }, baseline: 0 } });
+  // 55 units in an hour that normally sells 1.
+  const sample = (sold) => FEATURE_NAMES.map((n) => ({ profileDemand: 1, recentVelocity: sold, recentVsProfile: (sold + 1) / 2 })[n] ?? 0);
+  const next = (sold, shoppers) => model.forecastWithModel(m, [sample(sold)], [shoppers])[0].predictedDemand;
+  assert.equal(next(55, 24), 28); // normal + half of the 54 above it
+  assert.ok(next(55, 1) < 10);
+  assert.ok(next(3, 12) < 3); // busy, but not four times normal
 });

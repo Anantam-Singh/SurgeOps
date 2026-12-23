@@ -25,7 +25,7 @@ const DEFAULT_CONFIG = {
 };
 const thresholds = require("../src/config/thresholds");
 thresholds.getActiveConfig = async () => DEFAULT_CONFIG;
-const { detectSurge, SUSTAINED_WINDOWS } = require("../src/engine/detectors/ruleBasedDetector");
+const { detectSurge, normalLevel, SUSTAINED_WINDOWS } = require("../src/engine/detectors/ruleBasedDetector");
 const {
   computeWeekendFactors,
   calculateBaselineDemand,
@@ -54,7 +54,8 @@ function enrichmentAt(world, area, ref, sunnyHours) {
 /** Runs the detector over every scored window and returns the raw verdicts. */
 function sustainedStats(orders, category, referenceTime, weekendFactor) {
   const windowMinutes = 60 * SUSTAINED_WINDOWS;
-  const { baseline, sampleSize } = calculateBaselineDemand({ orders, category, windowMinutes, referenceTime, weekendFactor });
+  const { baseline: usual, sampleSize } = calculateBaselineDemand({ orders, category, windowMinutes, referenceTime, weekendFactor });
+  const baseline = normalLevel(usual, { orders, category, referenceTime }, SUSTAINED_WINDOWS);
   if (!(baseline > 0)) return { sustainedPct: -Infinity, sustainedZ: -Infinity };
   const current = calculateCurrentDemand({ orders, category, windowMinutes, referenceTime });
   return {

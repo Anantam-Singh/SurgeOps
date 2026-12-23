@@ -29,7 +29,7 @@ class OfflineProvider extends AIProvider {
         : "";
       sentences.push(
         // confidence = the model's chance of a hit (within ±20% or ±2 units).
-        `The demand forecast model predicts ${mlForecast.predictedDemandNextWindow} units of ${category} demand in ${area} over the next window${driverText}, with ${Math.round(
+        `The demand forecast model predicts ${count(mlForecast.predictedDemandNextWindow)} of ${category} demand in ${area} over the next window${driverText}, with ${Math.round(
           (mlForecast.confidence ?? 0) * 100
         )}% confidence the actual lands within ±20% or 2 units of that.`
       );
@@ -39,11 +39,11 @@ class OfflineProvider extends AIProvider {
 
     if (transferQty > 0 && source?.area) {
       sentences.push(
-        `Recommending a transfer of ${transferQty} units from ${source.area} (${source.surplusUnits} units surplus, ${source.distanceKm}km away) to close a ${targetDeficitUnits}-unit gap against the ${reorderBufferPct}% reorder buffer.`
+        `Recommending a transfer of ${count(transferQty)} from ${source.area} (${count(source.surplusUnits)} surplus, ${source.distanceKm}km away) to close a ${targetDeficitUnits}-unit gap against the ${reorderBufferPct}% reorder buffer.`
       );
     } else if (transferQty > 0) {
       sentences.push(
-        `Recommending a transfer of ${transferQty} units to close a ${targetDeficitUnits}-unit gap against the ${reorderBufferPct}% reorder buffer.`
+        `Recommending a transfer of ${count(transferQty)} to close a ${targetDeficitUnits}-unit gap against the ${reorderBufferPct}% reorder buffer.`
       );
     } else {
       sentences.push(
@@ -54,6 +54,8 @@ class OfflineProvider extends AIProvider {
     return { rationale: sentences.join(" "), confidence: mlForecast?.confidence ?? 0.6 };
   }
 }
+
+const count = (n) => `${n} ${n === 1 ? "unit" : "units"}`;
 
 function capitalize(text) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;

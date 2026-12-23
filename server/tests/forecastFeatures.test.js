@@ -188,3 +188,21 @@ test("v10: lumpy orders at busy hours are not mistaken for surges in the hourly 
   const shares = model.computeHourShares({ areas: [area], orders: lumpy, categories: ["snacks"], now: T }).snacks;
   close(shares[12] / shares[2], 4, 1e-9, "day ÷ night");
 });
+
+test("v11: the weekday inputs see a store that is twice as busy on one weekday", () => {
+  const weekday = new Date(T).getDay();
+  const sales = [];
+  for (let k = 14 * 24 + 2; k >= 1; k--) {
+    const start = new Date(T - k * HOUR);
+    sales.push({ areaId: "s1", placedAt: new Date(start.getTime() + 30 * 60 * 1000), items: [{ category: "snacks", qty: start.getDay() === weekday ? 20 : 10 }] });
+  }
+  const at = (orders) => {
+    const live = model.buildLiveFeatures({ area, category: "snacks", orders, festivals: [], referenceTime: new Date(T), hourShares });
+    return [live[FEATURE_NAMES.indexOf("sameHourLastWeek")], live[FEATURE_NAMES.indexOf("weekdayVsUsual")]];
+  };
+  const [lastWeek, ratio] = at(sales);
+  assert.ok(lastWeek > 10, `${lastWeek}`);
+  assert.ok(ratio > 1.2, `${ratio}`);
+  // Less than a week of history: nothing to compare with yet.
+  assert.equal(at(sales.filter((o) => o.placedAt > T - 5 * 24 * HOUR))[1], 1);
+});

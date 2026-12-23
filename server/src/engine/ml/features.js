@@ -18,6 +18,8 @@ const SAME_HOUR_HISTORY_DAYS = 5;
 // suits real orders, whose multi-unit orders are lumpier than Poisson
 // (docs/ML_Model_Decision_Log.pdf).
 const LEVEL_DAYS = 7;
+// v11. Days the weekday inputs compare with: two of each weekday.
+const WEEKDAY_DAYS = 14;
 const LEVEL_TRIM_Z = 3.5;
 
 /**
@@ -84,6 +86,11 @@ const FEATURE_NAMES = [
   // sees how long a surge has run, which says how likely it is to end (+0.2
   // accuracy points on the practice worlds, docs/ML_Model_Decision_Log.pdf).
   "thirdHourVsProfile",
+  // v11. Real shops have weekly habits beyond weekday/weekend: units an hour at this
+  // time a week ago, and this weekday against the average day. Cut the error
+  // ~0.5% on real baskets (eval/research/r7).
+  "sameHourLastWeek",
+  "weekdayVsUsual",
 ];
 
 // How each feature reads inside a sentence, for the transfer explanation
@@ -104,6 +111,8 @@ const FEATURE_DESCRIPTIONS = {
   recentVsProfile: "how far the last hour ran above normal",
   priorVelocity: "order velocity the hour before last",
   priorVsProfile: "how far the hour before last ran above normal",
+  sameHourLastWeek: "demand at this time a week ago",
+  weekdayVsUsual: "how this weekday usually compares with other days",
   thirdHourVsProfile: "how far the hour three back ran above normal",
 };
 
@@ -179,6 +188,8 @@ function buildFeatureVector({
   priorProfileDemand = recentProfileDemand,
   thirdVelocity = priorVelocity,
   thirdProfileDemand = priorProfileDemand,
+  sameHourLastWeek = profileDemand,
+  weekdayVsUsual = 1,
 }) {
   const hourOfDay = referenceTime.getHours();
   const dayOfWeek = referenceTime.getDay();
@@ -204,6 +215,8 @@ function buildFeatureVector({
     priorVelocity,
     (priorVelocity + 1) / (priorProfileDemand + 1),
     (thirdVelocity + 1) / (thirdProfileDemand + 1),
+    sameHourLastWeek,
+    weekdayVsUsual,
   ];
 }
 
@@ -217,5 +230,6 @@ module.exports = {
   FEATURE_NAMES,
   SAME_HOUR_HISTORY_DAYS,
   LEVEL_DAYS,
+  WEEKDAY_DAYS,
   LEVEL_TRIM_Z,
 };

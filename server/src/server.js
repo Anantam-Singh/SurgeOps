@@ -9,6 +9,7 @@ const app = require("./app");
 const connectDB = require("./config/db");
 const { startRecalibrationScheduler } = require("./engine/enrichers/scheduler");
 const { startModelTrainingScheduler } = require("./engine/ml/trainingScheduler");
+const { startAlertSweep } = require("./modules/integrations/inventory.service");
 const demandForecastModel = require("./engine/ml/demandForecastModel");
 
 let server;
@@ -31,6 +32,7 @@ const startServer = async () => {
 
   startRecalibrationScheduler();
   startModelTrainingScheduler();
+  startAlertSweep();
 
   demandForecastModel
     .trainFromDatabase()

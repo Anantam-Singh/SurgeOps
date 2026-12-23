@@ -11,6 +11,7 @@ const productRepository = require("../products/product.repository");
 const surgeService = require("../surges/surge.service");
 const AppError = require("../../middleware/AppError");
 const { getActiveConfig } = require("../../config/thresholds");
+const { normalLevel } = require("../../engine/detectors/ruleBasedDetector");
 const {
   calculateCurrentDemand,
   calculateBaselineDemand,
@@ -47,12 +48,13 @@ async function getAreaDemand({ areaId, category, windowMinutes, ownerId } = {}) 
       return categories.map((cat) => {
         const currentDemand = calculateCurrentDemand({ orders, category: cat, windowMinutes: resolvedWindow });
         // Same weekend-adjusted baseline the detector compares against.
-        const { baseline } = calculateBaselineDemand({
+        const { baseline: usual } = calculateBaselineDemand({
           orders,
           category: cat,
           windowMinutes: resolvedWindow,
           weekendFactor: weekendFactors[cat] ?? 1,
         });
+        const baseline = normalLevel(usual, { orders, category: cat });
 
         // A brand-new area/category has no baseline to divide by — calculateSurgePercentage
         // returns null, which would otherwise flatten to a misleading 0% even when there's

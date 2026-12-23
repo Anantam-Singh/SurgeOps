@@ -15,6 +15,8 @@ app.use(express.json({ limit: "1mb" }));
 app.use(requestLogger);
 app.use(passport.initialize());
 
+require("./middleware/website")(app);
+
 app.get("/", (req, res) => {
   res.json({
     success: true,
@@ -39,6 +41,7 @@ app.use("/api/enrichment", require("./modules/enrichment/enrichment.route"));
 app.use("/api/analytics", require("./modules/analytics/analytics.route"));
 app.use("/api/ml", require("./modules/ml/ml.route"));
 app.use("/api/auth", require("./modules/auth/auth.route"));
+app.use("/api/integrations/inventory", require("./modules/integrations/inventory.route"));
 
 app.use((req, res) => {
   res.status(404).json({

@@ -117,7 +117,7 @@ function forecastSection(f, title) {
   if (f.skipped) return `## ${title}\n\nSkipped: ${f.reason}\n`;
   const parts = [`## ${title}\n`];
   if (f.setup.origins) {
-    parts.push(`Rolling-origin backtest: ${f.setup.origins.length} retrain-and-forecast rounds, each trained like production (last 14 days, recency-weighted, boosting + GLM ensemble) and then forecasting the next 24 h it never saw. ${f.setup.totalTestPredictions.toLocaleString()} hourly predictions in total.\n`);
+    parts.push(`Rolling-origin backtest: ${f.setup.origins.length} retrain-and-forecast rounds, each trained like production (last 14 days, recency-weighted, two boosters, averaged) and then forecasting the next 24 h it never saw. ${f.setup.totalTestPredictions.toLocaleString()} hourly predictions in total.\n`);
   } else {
     parts.push(`Chronological hold-out: first ${pct(f.setup.trainFraction, 0)} of each store's history trains (${f.setup.trainRows} of ${f.setup.availableTrainRows} rows sampled), the rest is forecast — ${f.setup.testRows} hourly predictions over ${f.setup.stores} stores.\n`);
   }
@@ -125,7 +125,7 @@ function forecastSection(f, title) {
   parts.push(table(
     ["Forecaster", "MAE", "RMSE", "WAPE", "Accuracy (1−WAPE)", "Hit rate ±20%/±2", "R²", "Bias"],
     [
-      row("**ML model (boosting + GLM ensemble)**", f.model),
+      row("**ML model (two boosters, averaged)**", f.model),
       row("Naive: same as last hour", f.baselines.lastHour),
       row("Naive: same hour yesterday", f.baselines.sameHourYesterday),
       row("Naive: 5-day same-hour median", f.baselines.median5d),
@@ -145,7 +145,7 @@ function forecastSection(f, title) {
     parts.push(table(
       ["Forecaster", "MAE", "RMSE", "WAPE", "Accuracy (1−WAPE)", "Hit rate ±20%/±2", "R²", "Bias"],
       [
-        row("**ML model (boosting + GLM ensemble)**", w.model),
+        row("**ML model (two boosters, averaged)**", w.model),
         row("Naive: same as last hour", w.baselines.lastHour),
         row("Naive: same hour yesterday", w.baselines.sameHourYesterday),
         row("Naive: 5-day same-hour median", w.baselines.median5d),

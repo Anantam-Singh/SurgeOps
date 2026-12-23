@@ -55,7 +55,12 @@ async function deleteById(id) {
   return Product.findByIdAndDelete(id);
 }
 
+async function upsertBySku(sku, fields) {
+  return Product.findOneAndUpdate({ sku }, { $set: fields }, { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true });
+}
+
 module.exports = {
+  upsertBySku,
   create,
   findById,
   findBySku,

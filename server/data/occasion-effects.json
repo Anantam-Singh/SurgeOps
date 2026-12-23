@@ -1,0 +1,92 @@
+{
+ "day off": {
+  "0": {
+   "beverages": 1.04,
+   "snacks": 1.0,
+   "essentials": 1.06,
+   "produce": 1.06,
+   "household": 1.0
+  },
+  "1": {
+   "beverages": 1.07,
+   "snacks": 1.0,
+   "essentials": 0.94,
+   "produce": 1.0,
+   "household": 0.98
+  },
+  "2": {
+   "beverages": 1.16,
+   "snacks": 1.03,
+   "essentials": 1.08,
+   "produce": 1.03,
+   "household": 1.0
+  },
+  "3": {
+   "beverages": 1.14,
+   "snacks": 1.08,
+   "essentials": 1.06,
+   "produce": 1.02,
+   "household": 1.02
+  }
+ },
+ "feast": {
+  "0": {
+   "beverages": 1.0,
+   "snacks": 1.0,
+   "essentials": 1.0,
+   "produce": 1.0,
+   "household": 1.0
+  },
+  "1": {
+   "beverages": 1.17,
+   "snacks": 1.02,
+   "essentials": 1.08,
+   "produce": 1.13,
+   "household": 1.01
+  },
+  "2": {
+   "beverages": 1.18,
+   "snacks": 1.02,
+   "essentials": 1.16,
+   "produce": 1.16,
+   "household": 1.05
+  },
+  "3": {
+   "beverages": 1.24,
+   "snacks": 1.02,
+   "essentials": 1.07,
+   "produce": 1.11,
+   "household": 1.06
+  }
+ },
+ "match": {
+  "0": {
+   "beverages": 1.04,
+   "snacks": 1.07,
+   "essentials": 1.0,
+   "produce": 1.0,
+   "household": 1.0
+  },
+  "1": {
+   "beverages": 1.11,
+   "snacks": 1.07,
+   "essentials": 1.08,
+   "produce": 1.02,
+   "household": 1.0
+  },
+  "2": {
+   "beverages": 1.07,
+   "snacks": 1.1,
+   "essentials": 1.05,
+   "produce": 1.03,
+   "household": 1.02
+  },
+  "3": {
+   "beverages": 1.04,
+   "snacks": 1.05,
+   "essentials": 1.02,
+   "produce": 1.02,
+   "household": 1.0
+  }
+ }
+}

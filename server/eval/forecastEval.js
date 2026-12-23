@@ -55,7 +55,7 @@ function train(rows, now) {
 function predictRows(fitted, rows, lookup) {
   if (!rows.length) return [];
   // Same forecast (ensemble blend, rounding, confidence) as production.
-  const forecasts = model.forecastWithModel(fitted, rows.map((r) => r.features));
+  const forecasts = model.forecastWithModel(fitted, rows.map((r) => r.features), rows.map((r) => r.shoppers));
   return rows.map((r, i) => {
     const t = r.windowEnd.getTime();
     const history = [1, 2, 3, 4, 5].map((d) => lookup(r.areaId, r.category, t - d * 24 * HOUR));
