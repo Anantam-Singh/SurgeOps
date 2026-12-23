@@ -46,9 +46,9 @@ a beginner-friendly walkthrough of every component, with interview-style Q&A for
 | Auth | `server/src/modules/auth`, `users` | Google/GitHub OAuth + email and password sign-in; JWT sessions; every account's data is fully isolated |
 | Areas | `server/src/modules/areas` | Per-account fulfillment centers with geo, capacity, per-category stock |
 | Orders | `server/src/modules/orders` | Immutable order event stream; server-side pricing from the shared catalog |
-| Surge detection | `server/src/engine/detectors`, `engine/velocity.js` | Rule-based: current-window demand vs. 5-day same-hour median per area × category (at least 2 units an hour, so quiet nights don't raise alerts over one basket), adjusted for each store's weekend-vs-weekday pattern; alerts when it is ≥ the threshold (default +50%) **and** statistically significant (z ≥ 2.5 for the last hour, or for the last two hours together), so random variation at quiet stores doesn't alert |
+| Surge detection | `server/src/engine/ml/surgeModel.js`, `engine/detectors` | A trained model (250 small decision trees, taught on Chinese quick-delivery stores, a US supermarket chain and generated stores) reads 25 facts about each store and category every hour: sales against normal over the last 1, 2 and 3 hours, how uneven sales usually are, whether the rest of the store or the other stores are busy too, festival and weather. It gives the chance that this is a real surge; the alert opens at 25%, or 10% when at least 4 extra units are going. Alerts under 50% stay a warning, which moves stock but never changes a price. The old fixed rule (`ruleBasedDetector.js`) still covers stores with less than five days of sales |
 | ML forecasting | `server/src/engine/ml` | Two gradient boosting models, averaged (pure JS, no ML dependencies), trained on 14 days of order history: one forecasts the median, which is best in ordinary hours, the other the mean, which is best in busy ones. They predict next-hour demand with a calibrated confidence and feature importance. Each store's normal demand, its weekend lift and the hourly pattern all stores share are estimated with surge hours and festivals taken out. The boosters learn each hour as a multiple of that normal level, so small and big stores share what they learn, and see how the last three hours and this weekday compare with normal. Each forecast is averaged with the same pair taught on other shops (216 quick-delivery stores and US supermarkets, `shared-models.json`). Chosen by testing on real sales: [`server/eval/research`](server/eval/research/README.md). Earlier decisions: `docs/ML_Model_Decision_Log.pdf` |
-| Recommendations | `server/src/modules/recommendations`, `engine/recommender` | Best-source transfer matching (surplus, distance, perishability) sized by the ML forecast; accepting one moves real stock |
+| Recommendations | `server/src/modules/recommendations`, `engine/recommender` | Works out which shelves will run empty in the next 24 hours, surge or not, and which store can best spare the stock: sales saved at the short store, less sales the sender may lose, plus fresh food kept from going to waste, less the trip. Accepting one moves real stock |
 | AI reasoning | `server/src/ai` | Gemini / OpenAI / deterministic offline provider — every recommendation always gets a grounded explanation |
 | Enrichment | `server/src/engine/enrichers` | Weather + festival demand multipliers, cron-scheduled recalibration |
 | Analytics | `server/src/modules/analytics` | Live area-demand and velocity-curve aggregates for the dashboard |
@@ -57,8 +57,8 @@ a beginner-friendly walkthrough of every component, with interview-style Q&A for
 
 1. An order is posted (`POST /api/orders`) → priced server-side, persisted.
 2. An `order.created` hook runs surge detection for that order's categories.
-3. If demand crosses the configured threshold vs. baseline and is significantly above normal (`defaults.minZScore` in the config, default 2.5; a rise sustained over two windows also counts), a `SurgeAlert` opens (and stale alerts auto-resolve when demand subsides).
-4. A `surge.detected` hook auto-generates a recommendation: snapshot deficit vs. ML-predicted next-window demand → best transfer source → AI rationale.
+3. The surge model reads every store's last hours. If it is sure enough that this is a surge and not a busy hour, a `SurgeAlert` opens (and stale alerts auto-resolve when demand subsides). A sweep every minute does the same without a new order.
+4. From the same reading the planner forecasts each shelf's next 24 hours. For a shelf that will run short it keeps one open suggestion, with the best sending store, the amount and the reason, and refreshes it as sales and stock change. If no store can spare any, it says to order from the supplier.
 5. Accepting a recommendation (`PATCH /api/recommendations/:id/status`) atomically shifts capacity **and** category stock between the two stores.
 
 ## Run all three apps
@@ -165,7 +165,7 @@ POST  /api/orders/simulate         simulate a store trading { areaId, category?,
 GET   /api/surges?status=open       surge alerts   POST /api/surges/detect  manual sweep
 GET   /api/recommendations          transfer recommendations
 PATCH /api/recommendations/:id/status   accepted | rejected | executed
-GET   /api/analytics/area-demand    live per-area×category demand vs baseline
+GET   /api/analytics/area-demand    live per-area×category demand vs its normal level
 GET   /api/analytics/velocity-curve?areaId=   hourly demand time series
 GET   /api/analytics/daily-forecast           today's and tomorrow's expected units per area×category, against stock
 GET   /api/ml/status                model state   POST /api/ml/train  manual retrain
@@ -183,7 +183,7 @@ GET   /api/ml/status                model state   POST /api/ml/train  manual ret
 - The ML model trains globally across accounts (patterns only — no account's raw numbers are exposed to another).
 - The product catalog is shared across accounts (reads public, mutations require auth).
 - ML training runs in a worker thread (`engine/ml/trainingWorker.js`), off the main event loop, so a retrain (a few seconds) never blocks incoming requests. It uses every training row up to a 20,000-row safety cap.
-- **Time windows differ by purpose, by design:** surge detection compares against a ~5-day baseline (`surge.service.js` `BASELINE_LOOKBACK_DAYS`), its weekend adjustment reads the last 14 days (`velocity.js` `WEEKEND_PROFILE_DAYS`) and ML training looks back ~14 days, recent days weighted more (`demandForecastModel.js` `TRAIN_LOOKBACK_DAYS`). Data older than all three windows is inert until refreshed.
+- **Time windows differ by purpose, by design:** the surge model reads up to 14 days of hourly sales (`surgeInputs.js` `HISTORY_HOURS`), the rule for new stores the last 5 (`surge.service.js` `BASELINE_LOOKBACK_DAYS`), the weekend adjustment the last 14 days (`velocity.js` `WEEKEND_PROFILE_DAYS`) and ML training looks back ~14 days, recent days weighted more (`demandForecastModel.js` `TRAIN_LOOKBACK_DAYS`). Data older than all three windows is inert until refreshed.
 
 ## License
 
