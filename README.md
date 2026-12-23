@@ -79,7 +79,7 @@ npm test          # every server's tests
 | Stockroom | manager@stockroom.local / stockroom-demo |
 | Jhatpat | no sign-in |
 
-Online payment needs your own free Razorpay test keys: see [shop/README.md](shop/README.md#taking-online-payments).
+On your computer, UPI, card, netbanking and wallet are practice payments that take no money. Real ones need your own Razorpay keys: see [shop/README.md](shop/README.md#taking-online-payments).
 
 The demo's sales history comes from real supermarket baskets: see
 [server/data/grocery-history](server/data/grocery-history/README.md).

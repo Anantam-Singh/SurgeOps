@@ -34,6 +34,9 @@ In Render choose **New**, **Blueprint**, pick the repo and fill in what it asks 
 then Jhatpat. An app's address is usually `https://<name>.onrender.com`. If Render gives another one, correct it in the
 other apps' environment settings.
 
+A published Jhatpat takes only cash until you fill in `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Practice payments work
+on your own computer only.
+
 Stockroom won't start with the demo password. Choose your own.
 
 ## 3. SurgeOps' account and history
