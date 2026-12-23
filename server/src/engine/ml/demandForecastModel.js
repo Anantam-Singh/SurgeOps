@@ -17,6 +17,7 @@ const areaRepository = require("../../modules/areas/area.repository");
 const orderRepository = require("../../modules/orders/order.repository");
 const productRepository = require("../../modules/products/product.repository");
 const festivalRepository = require("../../modules/events/festival.repository");
+const savedForecastRepository = require("../../modules/ml/savedForecast.repository");
 const { WEATHER_CATEGORY_IMPACT } = require("../enrichers/weatherEnricher");
 const {
   buildFeatureVector,
@@ -93,6 +94,8 @@ const LIVE_HISTORY_MS = HISTORY_BUCKETS * WINDOW_MINUTES * 60 * 1000 + 24 * 60 *
 // Safety cap only: the boosting fit is ~0.5 ms per row (in a worker thread), and
 // every extra row measurably helped, unlike the old forest's 700-row cap.
 const MAX_TRAINING_ROWS = 20000;
+// A server that starts with a saved forecast younger than this doesn't train again.
+const SAVED_FORECAST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const state = {
   model: null,
@@ -653,9 +656,7 @@ async function trainFromDatabase() {
     WEEKEND_PROFILE_DAYS + 1
   );
   const from = new Date(Date.now() - historyDays * 24 * 60 * 60 * 1000 - WINDOW_MINUTES * 60 * 1000);
-  const ordersByArea = await Promise.all(
-    areas.map((area) => orderRepository.findAll({ areaId: area._id.toString(), from: from.toISOString() }))
-  );
+  const ordersByArea = await Promise.all(areas.map((area) => orderRepository.findForTraining(area._id.toString(), from)));
   const orders = ordersByArea.flat();
 
   const cities = [...new Set(areas.map((a) => a.city))];
@@ -694,7 +695,45 @@ async function trainFromDatabase() {
   state.lastTrainedAt = new Date();
   state.topFeatures = rankFeatureImportance(featureImportances);
 
+  await saveForecast(modelJSON).catch((err) => console.warn("The trained forecast couldn't be saved:", err.message));
   return getStatus();
+}
+
+async function saveForecast(modelJSON) {
+  const { hourShares, weekendFactorsByArea, categoryIndex, sampleCount, topFeatures } = state;
+  await savedForecastRepository.save({
+    modelVersion: MODEL_VERSION,
+    trainedAt: state.lastTrainedAt,
+    json: JSON.stringify({ modelJSON, hourShares, weekendFactorsByArea, categoryIndex, sampleCount, topFeatures }),
+  });
+}
+
+/** Uses the last trained forecast, if this version made one. Returns its age in milliseconds, or null. */
+async function restoreForecast() {
+  const saved = await savedForecastRepository.find(MODEL_VERSION);
+  if (!saved) return null;
+  const { modelJSON, hourShares, weekendFactorsByArea, categoryIndex, sampleCount, topFeatures } = JSON.parse(saved.json);
+  Object.assign(state, {
+    model: loadEnsemble(modelJSON),
+    trained: true,
+    lastTrainedAt: saved.trainedAt,
+    hourShares,
+    weekendFactorsByArea,
+    categoryIndex,
+    sampleCount,
+    topFeatures,
+    profile: { weekendFactorsByArea, hourShares },
+  });
+  return Date.now() - saved.trainedAt.getTime();
+}
+
+/** At startup: the saved forecast works from the first second; training follows only if it is missing or old. */
+async function restoreOrTrain() {
+  const age = await restoreForecast().catch((err) => {
+    console.warn("The saved forecast couldn't be read:", err.message);
+    return null;
+  });
+  return age !== null && age < SAVED_FORECAST_MAX_AGE_MS ? getStatus() : trainFromDatabase();
 }
 
 /**
@@ -768,6 +807,8 @@ module.exports = {
   computeRobustWeekendFactors,
   modelWeekendProfile,
   trainFromDatabase,
+  restoreForecast,
+  restoreOrTrain,
   getProfile,
   festivalMultiplierAt,
   predictForAreaCategory,

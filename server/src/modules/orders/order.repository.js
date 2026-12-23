@@ -17,6 +17,14 @@ async function findForDemandProfile(areaId, from) {
   return Order.find({ areaId, placedAt: { $gte: from } }, { placedAt: 1, items: 1 }).lean();
 }
 
+/** What forecast training reads, as plain objects: whole order documents took most of a small server's memory. */
+async function findForTraining(areaId, from) {
+  return Order.find(
+    { areaId, placedAt: { $gte: from } },
+    { areaId: 1, placedAt: 1, "items.category": 1, "items.qty": 1, "metadata.weatherAtOrder.condition": 1 }
+  ).lean();
+}
+
 /** Units sold per area, category and calendar day (server time) in [from, to). */
 async function dailyUnits(areaIds, from, to) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -111,6 +119,7 @@ async function countExternal(areaIds) {
 }
 
 module.exports = {
+  findForTraining,
   createExternal,
   removeExternal,
   countExternal,
