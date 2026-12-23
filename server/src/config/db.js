@@ -4,7 +4,7 @@ const dns = require("dns");
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
 const mongoose = require("mongoose");
-const { MONGO_URI } = require("./env");
+const { MONGO_URI, MONGO_DB } = require("./env");
 
 const connectDB = async () => {
   // Surface connection-lifecycle events instead of failing silently: a dropped
@@ -21,6 +21,7 @@ const connectDB = async () => {
 
   try {
     await mongoose.connect(MONGO_URI, {
+      dbName: MONGO_DB,
       // Fail fast with a clear error rather than hanging ~30s on an unreachable
       // cluster or a bad connection string.
       serverSelectionTimeoutMS: 10000,

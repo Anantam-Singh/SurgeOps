@@ -188,7 +188,7 @@ function normalUnits(history, category, hoursAgo, now) {
   return units / (HISTORY_DAYS - 1);
 }
 
-function buildOrders(areas, products, now) {
+function buildOrders(areas, products, now, liveSurges = LIVE_SURGES) {
   const bySku = new Map(products.map((p) => [p.sku, p]));
   const productsByCategory = Object.fromEntries(CATEGORIES.map((c) => [c, products.filter((p) => p.category === c)]));
   const areaIdByCode = new Map(areas.map((a) => [STORES.find((s) => s.name === a.name).code, a._id.toString()]));
@@ -203,7 +203,7 @@ function buildOrders(areas, products, now) {
   }));
 
   const surgeExtra = new Map(); // "store, category" -> units added
-  const surgeOrders = LIVE_SURGES.flatMap((surge) => {
+  const surgeOrders = liveSurges.flatMap((surge) => {
     const areaId = areaIdByCode.get(STORES.find((s) => s.name === surge.store).code);
     const history = orders.filter((o) => o.areaId === areaId);
     return surge.hoursAgo.flatMap((hoursAgo) => {
@@ -217,6 +217,14 @@ function buildOrders(areas, products, now) {
     });
   });
   return { orders: [...orders, ...surgeOrders], surgeExtra };
+}
+
+/** Shared product catalogue: creates any missing SKUs, never overwrites existing ones. */
+async function addProducts() {
+  await Product.bulkWrite(
+    PRODUCTS.map((product) => ({ updateOne: { filter: { sku: product.sku }, update: { $setOnInsert: product }, upsert: true } }))
+  );
+  return Product.find({ sku: { $in: PRODUCTS.map((p) => p.sku) } }).lean();
 }
 
 async function run() {
@@ -238,11 +246,7 @@ async function run() {
   const ownerId = user._id.toString();
   console.log(`Loading demo data for ${user.name || EMAIL}`);
 
-  // Shared product catalogue: create any missing SKUs, never overwrite existing ones.
-  for (const product of PRODUCTS) {
-    await Product.updateOne({ sku: product.sku }, { $setOnInsert: product }, { upsert: true });
-  }
-  const products = await Product.find({ sku: { $in: PRODUCTS.map((p) => p.sku) } }).lean();
+  const products = await addProducts();
 
   const areas = await upsertStores(ownerId);
   const areaIds = areas.map((a) => a._id.toString());
@@ -289,5 +293,5 @@ if (require.main === module) {
   });
 }
 
-// For offline checks of what the generated data makes the detector do.
-module.exports = { STORES, LIVE_SURGES, PRODUCTS, CATEGORIES, buildOrders };
+// For offline checks of what the generated data makes the detector do, and for firstStart.js.
+module.exports = { STORES, LIVE_SURGES, PRODUCTS, CATEGORIES, buildOrders, addProducts, upsertStores };

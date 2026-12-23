@@ -7,6 +7,7 @@ validateEnv();
 const mongoose = require("mongoose");
 const app = require("./app");
 const connectDB = require("./config/db");
+const { firstStart } = require("./firstStart");
 const { startRecalibrationScheduler } = require("./engine/enrichers/scheduler");
 const { startModelTrainingScheduler } = require("./engine/ml/trainingScheduler");
 const { startAlertSweep } = require("./modules/integrations/inventory.service");
@@ -16,6 +17,7 @@ let server;
 
 const startServer = async () => {
   await connectDB();
+  await firstStart(); // before Stockroom can call, so both don't create the same stores
 
   server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
@@ -35,8 +37,8 @@ const startServer = async () => {
   startAlertSweep();
 
   demandForecastModel
-    .trainFromDatabase()
-    .then((status) => console.log(`Demand forecast model trained — sampleCount=${status.sampleCount}`))
+    .restoreOrTrain()
+    .then((status) => console.log(`Demand forecast ready — sampleCount=${status.sampleCount}, trained ${status.lastTrainedAt?.toISOString() ?? "never"}`))
     .catch((err) => console.error("Initial demand forecast model training failed:", err.message));
 };
 
@@ -68,4 +70,7 @@ process.on("uncaughtException", (err) => {
   process.exit(1);
 });
 
-startServer();
+startServer().catch((err) => {
+  console.error("SurgeOps couldn't start:", err.message);
+  process.exit(1);
+});
