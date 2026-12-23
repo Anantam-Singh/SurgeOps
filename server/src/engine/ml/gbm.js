@@ -15,6 +15,8 @@
  *  - "poisson":  log-link Poisson deviance for counts. Accepts an `offset`
  *    (a known baseline per row), so trees only learn the correction to it.
  *  - "squared":  plain least squares.
+ *  - "logistic": a yes/no question; predicts the chance of yes. Only for models taught
+ *    elsewhere (surge-models.json), so there is no fitting code for it here.
  */
 
 const DEFAULTS = {
@@ -84,6 +86,7 @@ class HistGradientBoosting {
    */
   fit(X, y, { weights, offset } = {}) {
     const o = this.options;
+    if (o.loss === "logistic") throw new Error("gbm.js can't fit a logistic model.");
     const n = X.length;
     const nFeatures = X[0].length;
     const w = weights || new Array(n).fill(1);
@@ -241,6 +244,7 @@ class HistGradientBoosting {
   predict(X, { offset } = {}) {
     return X.map((row, i) => {
       const raw = this._raw(row);
+      if (this.options.loss === "logistic") return 1 / (1 + Math.exp(-raw));
       if (this.options.loss !== "poisson") return raw;
       return Math.exp(raw) * (offset ? Math.max(offset[i], 1e-6) : 1);
     });

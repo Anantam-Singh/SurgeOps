@@ -103,6 +103,7 @@ const state = {
   categoryIndex: {},
   hourShares: null, // computeHourShares() of the last training run
   weekendFactorsByArea: null, // modelWeekendProfile() factors of the last training run
+  profile: null, // both of the above, set before the fit
 };
 
 function getCategoryIndex(category) {
@@ -667,6 +668,9 @@ async function trainFromDatabase() {
     weekendFactorsByArea: Object.fromEntries(areas.map((area, i) => [area._id.toString(), computeWeekendFactors(ordersByArea[i], { referenceTime: new Date(now) })])),
   });
   const { weekendFactorsByArea, hourShares } = profile;
+  // Known from here on, also while the forecaster is still being fitted: the
+  // surge model (networkReader.js) needs nothing else.
+  if (orders.length) state.profile = { weekendFactorsByArea, hourShares };
   const allRows = await buildTrainingRows({ areas, orders, categories, festivalsByCity, now, weekendFactorsByArea, hourShares });
 
   if (allRows.length < MIN_TRAINING_ROWS) {
@@ -746,6 +750,9 @@ async function predictForAreaCategory({ area, category, orders, referenceTime = 
   };
 }
 
+/** The daily pattern and weekend factors of the last run, or null before the first one. */
+const getProfile = () => state.profile;
+
 function getStatus() {
   return {
     trained: state.trained,
@@ -761,6 +768,8 @@ module.exports = {
   computeRobustWeekendFactors,
   modelWeekendProfile,
   trainFromDatabase,
+  getProfile,
+  festivalMultiplierAt,
   predictForAreaCategory,
   getStatus,
   // Exposed for the offline evaluation harness (eval/), so it measures the
