@@ -1,0 +1,26 @@
+{
+  "name": "jhatpat-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jhatpat — quick-commerce shop backend: sells Inventory's stock and applies SurgeOps' surge rules",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon --watch src --watch data src/server.js",
+    "bought-together": "node src/scripts/bought-together.js",
+    "rush": "node src/scripts/rush.js",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

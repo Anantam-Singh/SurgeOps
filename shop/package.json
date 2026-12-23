@@ -1,0 +1,14 @@
+{
+  "name": "jhatpat",
+  "private": true,
+  "description": "Jhatpat: a quick-delivery grocery shop",
+  "config": {
+    "port": 3200,
+    "makesKey": false
+  },
+  "scripts": {
+    "setup": "node app.mjs setup",
+    "dev": "node app.mjs dev",
+    "test": "npm --prefix server test && npm --prefix client test"
+  }
+}

@@ -1,0 +1,38 @@
+# Hosting on Render (https://render.com/docs/blueprint-spec). Render asks for every
+# value marked "sync: false" when you create the Blueprint.
+services:
+  - type: web
+    name: jhatpat
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm --prefix server ci --omit=dev && npm --prefix client ci --include=dev && npm --prefix client run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Kolkata
+      # The same long random text in Stockroom, Jhatpat and SurgeOps.
+      - key: INTEGRATION_KEY
+        sync: false
+      # Stockroom's address, such as https://stockroom.onrender.com
+      - key: INVENTORY_API_URL
+        sync: false
+      # SurgeOps' address
+      - key: SURGEOPS_API_URL
+        sync: false
+      # This app's own address
+      - key: CLIENT_URL
+        sync: false
+      - key: SURGE_PRICING
+        value: "on"
+      # Read the map rules in README.md first; "off" turns address lookup off.
+      - key: GEOCODER_URL
+        sync: false
+      # Leave both empty to only take cash.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
