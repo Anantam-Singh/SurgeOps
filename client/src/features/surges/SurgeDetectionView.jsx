@@ -3,6 +3,8 @@ import { usePlatform } from "../../context/PlatformContext";
 import { ControlPanel } from "./ControlPanel";
 import { SurgeGrid } from "./SurgeGrid";
 import { AlertList } from "./AlertList";
+import { DailyForecast } from "./DailyForecast";
+import { InventorySource } from "./InventorySource";
 import { TransferList } from "./TransferList";
 import { ShoppingCart, Activity, AlertTriangle, Brain, ArrowRightLeft, ChevronRight } from "lucide-react";
 
@@ -56,6 +58,8 @@ export const SurgeDetectionView = () => {
         ))}
       </ol>
 
+      <InventorySource />
+
       {/* Headline numbers */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((s) => (
@@ -82,6 +86,8 @@ export const SurgeDetectionView = () => {
           <AlertList />
         </div>
       </div>
+
+      <DailyForecast categories={categories} />
 
       <TransferList />
     </div>

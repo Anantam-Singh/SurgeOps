@@ -5,6 +5,7 @@ import { simulateBurst } from "../api/orders.api";
 import { listSurges, runDetect, getAreaDemand } from "../api/surges.api";
 import { listRecommendations, updateRecommendation } from "../api/recommendations.api";
 import { getModelStatus, trainModel } from "../api/ml.api";
+import { getInventoryStatus } from "../api/inventory.api";
 import { getMe, postLogin, postRegister } from "../api/auth.api";
 import { usePolling } from "../hooks/usePolling";
 
@@ -19,6 +20,7 @@ const EMPTY = {
   surgeAlerts: [],
   recommendations: [],
   mlStatus: null,
+  inventoryStatus: null,
 };
 
 export const PlatformProvider = ({ children }) => {
@@ -51,7 +53,9 @@ export const PlatformProvider = ({ children }) => {
         setCurrentUser(user);
         localStorage.setItem("surgeops_user", JSON.stringify(user));
       })
-      .catch(() => {
+      .catch((err) => {
+        // A server that is down or failing doesn't end the session.
+        if (!err.status || err.status >= 500) return;
         setCurrentUser(null);
         localStorage.removeItem("surgeops_token");
         localStorage.removeItem("surgeops_user");
@@ -61,13 +65,14 @@ export const PlatformProvider = ({ children }) => {
   const refreshAll = useCallback(async () => {
     if (!localStorage.getItem("surgeops_token")) return;
 
-    const [areas, products, areaDemands, surgeAlerts, recommendations, mlStatus] = await Promise.all([
+    const [areas, products, areaDemands, surgeAlerts, recommendations, mlStatus, inventoryStatus] = await Promise.all([
       getAreas(),
       getProducts(),
       getAreaDemand(),
       listSurges({ status: "open" }),
       listRecommendations(),
       getModelStatus().catch(() => null),
+      getInventoryStatus().catch(() => null),
     ]);
 
     setData({
@@ -77,6 +82,7 @@ export const PlatformProvider = ({ children }) => {
       surgeAlerts: surgeAlerts || [],
       recommendations: recommendations || [],
       mlStatus,
+      inventoryStatus,
     });
     setLastUpdated(new Date());
   }, []);

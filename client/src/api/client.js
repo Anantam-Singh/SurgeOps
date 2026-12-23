@@ -4,7 +4,7 @@
 // (see server/server/middleware/errorHandler.js) and throws a plain Error
 // carrying the backend's error code/message on failure.
 
-export const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
+export const BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? "" : "http://localhost:5000");
 
 function buildUrl(url, params) {
   const full = new URL(url, BASE_URL);

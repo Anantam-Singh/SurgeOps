@@ -1,10 +1,22 @@
-import React from "react";
+import React, { useState } from "react";
 import { usePlatform } from "../../context/PlatformContext";
 import { RecommendationCard } from "../../components/RecommendationCard";
 
 /** Stock transfers the engine proposes in response to surges. */
 export const TransferList = () => {
   const { areas, products, recommendations, setRecommendationStatus } = usePlatform();
+
+  const [error, setError] = useState(null);
+
+  // Approving can fail: for linked stores the Inventory app makes the move.
+  const setStatus = async (id, status) => {
+    setError(null);
+    try {
+      await setRecommendationStatus(id, status);
+    } catch (err) {
+      setError(err.message || "The transfer couldn't be updated.");
+    }
+  };
 
   const pending = recommendations.filter((r) => r.status === "suggested");
   const handled = recommendations.length - pending.length;
@@ -24,6 +36,8 @@ export const TransferList = () => {
         </span>
       </div>
 
+      {error && <p role="alert" className="text-[13px] rounded-lg px-3 py-2 bg-rose-50 text-rose-700">{error}</p>}
+
       {pending.length === 0 ? (
         <div className="card py-10 text-center text-[13px] text-slate-500">
           No pending transfers. They appear here when a surge leaves a store short of stock.
@@ -36,8 +50,8 @@ export const TransferList = () => {
               recommendation={rec}
               areas={areas}
               products={products}
-              onApprove={(id) => setRecommendationStatus(id, "accepted")}
-              onDismiss={(id) => setRecommendationStatus(id, "rejected")}
+              onApprove={(id) => setStatus(id, "accepted")}
+              onDismiss={(id) => setStatus(id, "rejected")}
             />
           ))}
         </div>
