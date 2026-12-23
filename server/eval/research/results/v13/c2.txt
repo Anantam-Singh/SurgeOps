@@ -1,0 +1,8 @@
+choose - accuracy, and change in error against v12
+                                                     China         US shops, May-Aug          US chain, summer   mean change
+plain formula                        83.47% +9.24%   0%up     79.83% +1.99%  29%up     86.12% +4.99%   0%up   +5.41%
+v12 (live now)                       84.86% +0.00%   0%up     80.22% +0.00%   0%up     86.78% +0.00%   0%up   +0.00%
+without shop size                    84.77% +0.64%  17%up     80.51% -1.48%  71%up     86.91% -0.95% 100%up   -0.59%
++ shop size only                     84.88% -0.13%  56%up     80.70% -2.40%  76%up     86.66% +0.92%   0%up   -0.54%
++ weekday habits                     84.71% +1.04%  11%up     80.46% -1.21%  71%up     86.73% +0.41%   0%up   +0.08%
++ smoothed level                     84.74% +0.83%  28%up     80.13% +0.47%  29%up     86.72% +0.48%   0%up   +0.59%

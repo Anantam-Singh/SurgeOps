@@ -1,0 +1,6 @@
+confirm - change in error
+                                                       China   US shops, Sep-Dec    US chain, autumn
+too low or high now (forecast / sold)                  0.959               1.007               1.022
+
+only when it would have lowered the chain's error by a margin over its last 14 known days (at least 7)
+category, 7 days, margin 4%                    -1.14% (18%)        0.00% ( 0%)        0.00% ( 0%)   China better in 11/18

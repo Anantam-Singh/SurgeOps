@@ -1,0 +1,4 @@
+three shops, whole year   a day    a perfect forecast would score 82.9%
+three shops, whole year   an hour  a perfect forecast would score 37.9%
+chain, autumn             a day    a perfect forecast would score 88.3%
+chain, autumn             an hour  a perfect forecast would score 53.6%

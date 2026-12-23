@@ -11,6 +11,39 @@ The app itself needs none of this: production is plain JavaScript. The experimen
 - **Tune on practice worlds, report on an unseen one.** Every choice was made on synthetic seeds 1–5. Seed 42, the official `npm run eval` benchmark, was used only for the final check.
 - **Real orders as a second judge (round 2).** `dbsnap.js` takes one read-only snapshot of your MongoDB orders and `dbcheck.js` scores every variant on it with the clock frozen, so variants are compared on identical data.
 
+## Round 10: what published work suggests, and how much is left to win
+
+**The rule.** Settings were chosen on one half of the sales and confirmed once on the other: Chinese cities of another group in other weeks, and US sales after 27 August 2017 (`r10/common.py`). A change ships only if it also wins there.
+
+**1. Richer inputs, bigger and mixed models** (`choose.py`, 23 variants). Ideas from the [M5 competition](https://statmodeling.stat.columbia.edu/wp-content/uploads/2021/10/M5_accuracy_competition.pdf) and a [2026 study on the same Chinese data](https://www.mdpi.com/2411-5134/11/5/89): sales with the weekday taken out, short averages, medians, each shop's own weekday habits, spread, shop size. Change in error against v12; negative is better.
+
+| | China | US shops | US chain |
+|---|---|---|---|
+| Choosing: v12 averaged with a richer model (the best) | −0.56% | −2.64% | 0.00% |
+| **Confirming the same** | −0.16% | −0.98% | **+0.75%** |
+
+Not confirmed, so not built in. More trees, squared or Huber loss, bagging and extra trees were no better. Most of the gain on "US shops" came from inputs that let the model recognise shops it had already seen.
+
+**2. Correcting recent misses** (`recenter.py`, `live.js`). The same study got its real gain from correcting the forecast by how far off it had been. Done always, that cut the error on quick-delivery stores by about 3% and raised it on US shops by 1 to 1.5%. So it is now per category, and only on while it would have cut the network's error by 4% or more over the last 14 days. In the live JavaScript, with a model that never saw these days: error −0.60% on 18 Chinese networks (12 better, 4 worse, 2 the same), and it never switched on in the US autumn. **Built in.** It needs 42 days of history to work fully.
+
+**3. How much is left?** (`ceiling.py`) Even a perfect forecast misses, because chance decides who comes in and how much they buy. Simulated with real basket sizes:
+
+| US chain, autumn | Now | A perfect forecast, roughly |
+|---|---|---|
+| Whole day | 85.3% | 88.3% |
+| Next hour | 51.2% | 53.6% |
+
+So a much better score isn't possible on this kind of sales, whatever the model.
+
+Not tested: ready-made forecasting models such as [Chronos-2](https://arxiv.org/abs/2510.15821). They need a large download, are far too heavy for a small server, and we found no published comparison with boosted trees on shop sales.
+
+```
+export PYTHONPATH=r10
+python r10/build.py <r9> <r8> <r7> <r10>; python r10/choose.py <r9> <r10>; python r10/choose.py <r9> <r10> confirm "v12 + more inputs"
+python r10/recenter.py <r9> <r10> choose; python r10/recenter.py <r9> <r10> confirm category,7,7 0.04; python r10/ceiling.py <r8> <r7>
+python r10/export_days.py <r9> <r8> <r10>; node r10/live.js <r10>/days.json 42
+```
+
 ## Rounds 8 and 9 (v12): more data, more inputs, other shops
 
 **The data.** [FreshRetailNet-50K](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K) (Dingdong-Inc, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [paper](https://arxiv.org/abs/2505.16319)): hourly sales of 898 quick-delivery stores in 18 Chinese cities, March to July 2024, with discounts, campaigns, days off, weather and out-of-stock hours. It was the closest open match to a Blinkit-style shop we found; no open Indian order data turned up. 216 stores in 15 cities were grouped into 36 networks of six. The products are fresh food in unnamed categories. The second source is a whole year of the US baskets from round 7.

@@ -1,0 +1,5 @@
+confirm - accuracy, and change in error against v12
+                                                     China         US shops, Sep-Dec          US chain, autumn   mean change
+plain formula                        81.86% +6.61%   0%up     77.74% +2.74%  28%up     84.35% +6.13%   0%up   +5.16%
+v12 (live now)                       82.98% +0.00%   0%up     78.33% +0.00%   0%up     85.25% +0.00%   0%up   +0.00%
+v12 + more inputs                    83.01% -0.16%  67%up     78.54% -0.98%  67%up     85.14% +0.75%   0%up   -0.13%
