@@ -5,11 +5,13 @@ config.validate(["MONGO_URI", "JWT_SECRET", "INTEGRATION_KEY", "ADMIN_EMAIL", "A
 const app = require("./app");
 const surgeops = require("./surgeopsSync");
 const models = require("./models");
+const { seedOnce } = require("./seed");
 
 async function start() {
-  await mongoose.connect(config.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+  await mongoose.connect(config.MONGO_URI, { dbName: config.MONGO_DB, serverSelectionTimeoutMS: 10000 });
   // Orders rely on these unique indexes to never be placed twice.
   await Promise.all(Object.values(models).map((m) => m.init()));
+  if (config.START_WITH_DEMO && (await seedOnce())) console.log("Added the demo stores and products.");
   const server = app.listen(config.PORT, (err) => {
     if (err) {
       console.error(`Inventory server couldn't start: ${err.message}`);

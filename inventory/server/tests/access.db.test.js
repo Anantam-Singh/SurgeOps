@@ -9,7 +9,7 @@ const mongoose = require("mongoose");
 const app = require("../src/app");
 const { Store, Stock, Movement, Order } = require("../src/models");
 const { placeOrder } = require("../src/orders");
-const { seed } = require("../src/seed");
+const { seedOnce } = require("../src/seed");
 
 const HOST = process.env.TEST_MONGO_HOST || "mongodb://127.0.0.1:27017";
 
@@ -19,7 +19,8 @@ test("owners see every store, workers only theirs", async (t) => {
   } catch {
     return t.skip("no local MongoDB");
   }
-  await seed();
+  assert.equal(await seedOnce(), true);
+  assert.equal(await seedOnce(), false); // a published Stockroom restarts often
   const server = app.listen(0);
   t.after(async () => {
     server.close();

@@ -117,11 +117,20 @@ async function seed({ reset = false } = {}) {
   return { stores: STORES.length, products: PRODUCTS.length, added };
 }
 
+/** For a published Stockroom: stores and products removed later stay removed. */
+async function seedOnce() {
+  const marks = mongoose.connection.collection("setup");
+  if (await marks.findOne({ _id: "demo-stores" })) return false;
+  await seed();
+  await marks.insertOne({ _id: "demo-stores", at: new Date() });
+  return true;
+}
+
 if (require.main === module) {
   config.validate(["MONGO_URI"]);
   const reset = process.argv.includes("--reset");
   mongoose
-    .connect(config.MONGO_URI, { serverSelectionTimeoutMS: 10000 })
+    .connect(config.MONGO_URI, { dbName: config.MONGO_DB, serverSelectionTimeoutMS: 10000 })
     .then(() => seed({ reset }))
     .then((r) => console.log(`${reset ? "Inventory reset. " : ""}${r.stores} stores, ${r.products} products, ${r.added} shelves added.`))
     .catch((err) => {
@@ -131,4 +140,4 @@ if (require.main === module) {
     .finally(() => mongoose.disconnect());
 }
 
-module.exports = { seed, split, STORES, PRODUCTS };
+module.exports = { seed, seedOnce, split, STORES, PRODUCTS };
